@@ -1,0 +1,35 @@
+# Môi trường ảo (uv và venv mặc định tạo .venv)
+.venv/
+venv/
+env/
+ENV/
+
+# Bộ nhớ đệm và file biên dịch Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Phân phối & Đóng gói (Build)
+build/
+*.egg-info/
+.eggs/
+*.egg
+
+# Biến môi trường & Thông tin nhạy cảm
+.env
+.env.*
+!.env.example
+
+# Công cụ kiểm thử & Kiểm tra code (Ruff, Pytest, Mypy, Coverage)
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Cấu hình IDE & Hệ điều hành
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

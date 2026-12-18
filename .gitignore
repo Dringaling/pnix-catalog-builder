@@ -33,3 +33,5 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+void-packages

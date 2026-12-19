@@ -355,7 +355,7 @@ def build_auto_review_prompt(taxonomy_tags: dict[str, str], allow_search: bool) 
         "Review & Enrichment Rules:\n"
         "- Return one item per input package with the exact `pkg` name.\n"
         "- `seed_tags` are verified baseline hints from naming rules. For kept packages (`drop: false`), "
-        "KEEP all accurate `seed_tags` (especially `devel`, `i18n`, `vi`, `font`, `theme`, `ocr`), "
+        "KEEP all accurate `seed_tags` (especially `devel`, `i18n`, `font`, `theme`, `ocr`), "
         "ADD missing domain/interface/role tags (typically 3 to 8 tags total), and REORDER from most important to least important:\n"
         "  1. Positions 1-2: Core identity / domain (what the package is about).\n"
         "  2. Positions 3-4: Parent category, interface/role, or `devel`/`i18n` qualifier.\n"
@@ -364,6 +364,7 @@ def build_auto_review_prompt(taxonomy_tags: dict[str, str], allow_search: bool) 
         "e.g. `*-devel` headers for obscure/internal low-level libraries (like X11 proto/internal glue), "
         "obsolete/transitional stubs, or internal sub-packages.\n"
         "- KEEP (`drop: false`) `*-devel` headers for major frameworks/libs developers actively build against "
+        "- NEVER add `vi` unless `vi` is already in `seed_tags` OR the package name/description explicitly mentions Vietnamese (e.g., `vi`, `viet`, `vietnamese`, `telex`, `vni`, `unikey`, `bamboo`). Non-English scripts like Arabic, Hebrew, CJK, or Cyrillic use `i18n`, NOT `vi`."
         "(e.g. openssl, sqlite, gtk, qt, sdl, curl, python, llvm), plus all user-facing fonts, themes, drivers, VM tools, editors, and app/OCR language packs.\n"
         f"{extra_rule}\n"
         "Examples:\n"
@@ -371,6 +372,7 @@ def build_auto_review_prompt(taxonomy_tags: dict[str, str], allow_search: bool) 
         '- openssl-devel (seed_tags: ["dev", "devel"]) -> tags: ["crypto", "security", "devel", "dev", "net"], drop: false\n'
         '- libXau-devel (seed_tags: ["dev", "devel"], "Authorization Protocol for X - development files") -> tags: [], drop: true\n'
         '- libreoffice-i18n-vi (seed_tags: ["i18n", "vi", "office"]) -> tags: ["office", "i18n", "vi", "doc", "gui"], drop: false\n'
+        '- amiri-font (seed_tags: ["font"]) -> tags: ["font", "i18n", "text", "gui"], drop: false\n'
         "Output strict JSON matching the schema."
     )
 
@@ -755,64 +757,90 @@ def main() -> None:
         with httpx.Client(headers=build_headers(api_key), limits=limits) as client:
             model = ensure_model_loaded(client, base_url, model, ctx_len, autoload)
 
-            # --- PHA A: Gắn tag song song theo batch ---
+            # ==================== PHA A: GẮN TAG / REVIEW ====================
             if not args.only_search:
-                sql = """
-                    SELECT pkg, short_desc, homepage, build_style
-                    FROM packages
-                    WHERE route = 'ai' AND ai_status = 'pending'
-                    ORDER BY is_subpkg ASC, depends_ref_count DESC, pkg ASC
-                """
-                if args.limit > 0:
-                    sql += f" LIMIT {int(args.limit)}"
-                pending = conn.execute(sql).fetchall()
+                for scope in scopes:
+                    sql = """
+                        SELECT pkg, short_desc, homepage, build_style, tags
+                        FROM packages
+                        WHERE route = ? AND ai_status = 'pending'
+                        ORDER BY is_subpkg ASC, depends_ref_count DESC, pkg ASC
+                    """
+                    params: list = [scope]
+                    if args.limit > 0:
+                        sql += " LIMIT ?"
+                        params.append(int(args.limit))
 
-                print(
-                    f"\n[Pha A] Cần xử lý {len(pending)} gói "
-                    f"(batch={batch_size}, concurrency={concurrency}, model={model})"
-                )
-                batches_a = [
-                    [
-                        {
-                            "pkg": r["pkg"],
-                            "desc": r["short_desc"],
-                            "homepage": r["homepage"],
-                            "build_style": r["build_style"],
-                        }
-                        for r in pending[i : i + batch_size]
-                    ]
-                    for i in range(0, len(pending), batch_size)
-                ]
-                run_batches_parallel(
-                    conn=conn,
-                    client=client,
-                    batches=batches_a,
-                    base_url=base_url,
-                    model=model,
-                    sys_prompt=build_system_prompt(taxonomy, allow_search=True),
-                    schema=build_json_schema(valid_tags, allow_search=True),
-                    valid_tags_set=valid_tags_set,
-                    timeout=timeout,
-                    concurrency=concurrency,
-                    allow_search=True,
-                    label="Batch",
-                    reasoning_effort=reasoning_effort,
-                )
+                    pending = conn.execute(sql, params).fetchall()
+                    if not pending:
+                        print(f"\n[Pha A - {scope}] Không còn gói pending.")
+                        continue
+
+                    print(
+                        f"\n[Pha A - {scope}] Cần xử lý {len(pending)} gói "
+                        f"(batch={batch_size}, concurrency={concurrency}, model={model})"
+                    )
+
+                    batches_a = []
+                    for i in range(0, len(pending), batch_size):
+                        chunk = []
+                        for r in pending[i : i + batch_size]:
+                            entry = {
+                                "pkg": r["pkg"],
+                                "desc": r["short_desc"],
+                                "homepage": r["homepage"],
+                                "build_style": r["build_style"],
+                            }
+                            if scope == "auto" and r["tags"]:
+                                entry["seed_tags"] = [
+                                    t for t in r["tags"].split(",") if t
+                                ]
+                            chunk.append(entry)
+                        batches_a.append(chunk)
+
+                    prompt_fn = (
+                        build_auto_review_prompt
+                        if scope == "auto"
+                        else build_system_prompt
+                    )
+                    run_batches_parallel(
+                        conn=conn,
+                        client=client,
+                        batches=batches_a,
+                        base_url=base_url,
+                        model=model,
+                        sys_prompt=prompt_fn(taxonomy, allow_search=True),
+                        schema=build_json_schema(valid_tags, allow_search=True),
+                        valid_tags_set=valid_tags_set,
+                        timeout=timeout,
+                        concurrency=concurrency,
+                        allow_search=True,
+                        label=f"Batch-{scope}",
+                        reasoning_effort=reasoning_effort,
+                    )
 
             # --- PHA B: Chạy searx-search nội bộ rồi gửi LM Studio song song ---
             if not args.skip_search:
-                sql_b = """
-                    SELECT pkg, short_desc, homepage, build_style
-                    FROM packages
-                    WHERE route = 'ai' AND ai_status = 'need_search'
-                    ORDER BY pkg ASC
-                """
-                if args.limit > 0:
-                    sql_b += f" LIMIT {int(args.limit)}"
-                need_search_rows = conn.execute(sql_b).fetchall()
+                for scope in scopes:
+                    sql_b = """
+                        SELECT pkg, short_desc, homepage, tags
+                        FROM packages
+                        WHERE route = ? AND ai_status = 'need_search'
+                        ORDER BY pkg ASC
+                    """
+                    params_b: list = [scope]
+                    if args.limit > 0:
+                        sql_b += " LIMIT ?"
+                        params_b.append(int(args.limit))
+                    need_search_rows = conn.execute(sql_b, params_b).fetchall()
 
-                if need_search_rows:
-                    print(f"\n[Pha B] Có {len(need_search_rows)} gói cần tra cứu qua {searx_url}")
+                    if not need_search_rows:
+                        print(f"\n[Pha B - {scope}] Không có gói nào đang chờ search.")
+                        continue
+
+                    print(
+                        f"\n[Pha B - {scope}] Có {len(need_search_rows)} gói cần tra cứu qua {searx_url}"
+                    )
                     enriched: list[dict] = []
                     consecutive_fails = 0
                     total_s = len(need_search_rows)
@@ -839,44 +867,59 @@ def main() -> None:
 
                             if not snippets:
                                 consecutive_fails += 1
-                                print(f"  [searx {idx}/{total_s}] {r['pkg']} -> trống/lỗi ({consecutive_fails})")
+                                print(
+                                    f"  [searx {idx}/{total_s}] {r['pkg']} -> trống/lỗi ({consecutive_fails})"
+                                )
                                 if consecutive_fails >= 5:
-                                    print("  [searx] Lỗi/rỗng 5 lần liên tiếp, dừng thu thập để tránh rate-limit.")
+                                    print(
+                                        "  [searx] Lỗi/rỗng 5 lần liên tiếp, dừng thu thập để tránh rate-limit."
+                                    )
                                     break
                                 continue
 
                             consecutive_fails = 0
                             src = "cache" if from_cache else "live"
-                            print(f"  [searx {idx}/{total_s}] {r['pkg']} -> {len(snippets)} ký tự ({src})")
-                            enriched.append(
-                                {
-                                    "pkg": r["pkg"],
-                                    "desc": r["short_desc"],
-                                    "homepage": r["homepage"],
-                                    "web_snippets": snippets,
-                                }
+                            print(
+                                f"  [searx {idx}/{total_s}] {r['pkg']} -> {len(snippets)} ký tự ({src})"
                             )
+                            entry: dict = {
+                                "pkg": r["pkg"],
+                                "desc": r["short_desc"],
+                                "homepage": r["homepage"],
+                                "web_snippets": snippets,
+                            }
+                            if scope == "auto" and r["tags"]:
+                                entry["seed_tags"] = [
+                                    t for t in r["tags"].split(",") if t
+                                ]
+                            enriched.append(entry)
+
+                    if not enriched:
+                        continue
 
                     batches_b = [
                         enriched[i : i + search_batch_size]
                         for i in range(0, len(enriched), search_batch_size)
                     ]
+                    prompt_fn = (
+                        build_auto_review_prompt
+                        if scope == "auto"
+                        else build_system_prompt
+                    )
                     run_batches_parallel(
                         conn=conn,
                         client=client,
                         batches=batches_b,
                         base_url=base_url,
                         model=model,
-                        sys_prompt=build_system_prompt(taxonomy, allow_search=False),
+                        sys_prompt=prompt_fn(taxonomy, allow_search=False),
                         schema=build_json_schema(valid_tags, allow_search=False),
                         valid_tags_set=valid_tags_set,
                         timeout=timeout,
                         concurrency=concurrency,
                         allow_search=False,
-                        label="Search-Batch",
+                        label=f"Search-{scope}",
                     )
-                else:
-                    print("\n[Pha B] Không có gói nào đang chờ search.")
     except KeyboardInterrupt:
         print("Đã dừng an toàn bằng Ctrl+C.")
     finally:

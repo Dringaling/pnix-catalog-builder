@@ -1,0 +1,114 @@
+# Luật giữ lại tuyệt đối (chạy trước các luật drop tĩnh)
+[keep]
+exact = [
+    "base-devel",
+    "bash-completion",
+    "zsh-completions",
+    "python3-pip",
+    "python3-virtualenv",
+    "python3-tkinter",
+    "libreoffice",
+    "librewolf",
+    "librecad",
+    "libnotify",
+    "libsecret",
+    "libinput",
+    "fuse",
+    "fuse3",
+    "sqlite",
+    "qt5-wayland",
+    "qt6-wayland",
+    "qt5-tools",
+    "qt6-tools",
+    "qt5-styleplugins",
+    "qt5ct",
+    "qt6ct",
+]
+prefixes = [
+    "libva-",
+    "libvulkan",
+    "libfuse",
+    "libgl",
+    "xf86-video-",
+    "xf86-input-",
+    "libreoffice-",
+]
+suffixes = []
+
+# Luật loại bỏ chắc chắn ở Bước 02
+[drop]
+suffixes = [
+    "-dbg",
+    "-debug",
+    "-doc",
+    "-docs",
+    "-apidoc",
+    "-html-docs",
+    "-examples",
+    "-static",
+    "-32bit",
+    "-bootstrap",
+    "-gir",
+    "-typelib",
+    "-schemas",
+    "-bash-completion",
+    "-zsh-completion",
+    "-fish-completion",
+]
+
+# Chỉ loại khi là gói con (is_subpkg = 1) — giữ nguyên gói đa ngôn ngữ
+subpkg_suffixes = [
+    "-libs",
+    "-lib",
+    "-common",
+    "-data",
+    "-base",
+]
+
+regexes = []
+
+# Module ngôn ngữ, cross-compiler và thư viện phân mảnh Qt/KDE
+prefixes = [
+    "cross-",
+    "python3-",
+    "perl-",
+    "ruby-",
+    "R-cran-",
+    "ocaml-",
+    "ghc-",
+    "erlang-",
+    "texlive-",
+    "lua5",
+    "lua-",
+    "qt5-",
+    "qt6-",
+    "kf5-",
+    "kf6-",
+]
+
+obsolete_desc_regex = '(transitional|dummy package|obsolete|deprecated|empty package|removed package)'
+lib_desc_regex = '\b(library|libraries|bindings?)\b'
+common_base_desc_regex = '\bcommon(\s+files|\s+data)?$'
+
+# Ngưỡng cho nhóm *-devel: 0 = giữ 100%; 5 = chỉ giữ gói xuất hiện >= 5 lần trong makedepends
+# (Bước 02 chạy nhánh *-devel trước [drop].prefixes nên python3-devel, qt6-base-devel vẫn được giữ)
+min_devel_makedepends = 5
+
+# Luật định tuyến sang AUTO (Bước 03 tự sinh tags, không gọi AI/SearXNG)
+# Lưu ý: Bước 03 sẽ gộp TẤT CẢ các rule khớp (vd: libreoffice-i18n-vi -> i18n,vi,office)
+[auto_tags]
+rules = [
+    { name = "devel",       pattern = '.*-devel$',                                  tags = ["dev", "devel"] },
+    { name = "vi_lang",     pattern = '-(i18n|l10n|lang|locale)-vi$',               tags = ["i18n", "vi"] },
+    { name = "i18n",        pattern = '-(i18n|l10n|lang|locale)(-|$)',              tags = ["i18n"] },
+    { name = "fonts",       pattern = '^(font-|nerd-fonts|ttf-|otf-)|-fonts?$',     tags = ["font"] },
+    { name = "themes",      pattern = '-(icon-theme|gtk-theme|cursor-theme|theme)$', tags = ["theme"] },
+    { name = "x11drv",      pattern = '^xf86-(video|input)-',                       tags = ["sys", "driver"] },
+    { name = "tesseract",   pattern = '^tesseract-ocr-',                            tags = ["ocr", "i18n"] },
+    { name = "dicts",       pattern = '^(hunspell|aspell|mythes|hyphen)-',          tags = ["i18n"] },
+    { name = "manpages",    pattern = '^manpages-',                                 tags = ["doc", "i18n"] },
+    { name = "php_ext",     pattern = '^php([0-9.]+)?-.+',                          tags = ["dev"] },
+    { name = "qemu",        pattern = '^qemu-',                                     tags = ["vm", "sys"] },
+    { name = "treesitter",  pattern = '^tree-sitter-',                              tags = ["dev", "editor"] },
+    { name = "libreoffice", pattern = '^libreoffice-',                              tags = ["office"] },
+]

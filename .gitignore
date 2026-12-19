@@ -35,3 +35,4 @@ htmlcov/
 Thumbs.db
 
 void-packages
+provider.env

@@ -21,7 +21,7 @@ auto-tag:
 
 # Bước 04: Gắn tags bằng LM Studio + SearXNG -> build/04_ai_tagged.db
 ai-tag:
-	uv run python src/04_ai_tag.py
+	uv run python src/04_ai_tag.py $(ARGS)
 04: ai-tag
 
 # Bước 05: Xuất thành phẩm -> dist/void-official.tsv

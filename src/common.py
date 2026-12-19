@@ -6,9 +6,9 @@ import sqlite3
 import tomllib
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-VOID_SRCPKGS = ROOT_DIR / "void-packages" / "srcpkgs"
 CONFIG_DIR = ROOT_DIR / "config"
 INPUT_DIR = ROOT_DIR / "input"
+VOID_SRCPKGS = INPUT_DIR / "void" / "void-packages" / "srcpkgs"
 BUILD_DIR = ROOT_DIR / "build"
 CACHE_DIR = ROOT_DIR / "cache"
 DIST_DIR = ROOT_DIR / "dist"

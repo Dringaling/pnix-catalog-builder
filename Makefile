@@ -1,4 +1,4 @@
-.PHONY: init extract 01 ingest-tsv classify 02 auto-tag 03 ai-tag 04 export 05 all audit clean-db
+.PHONY: init extract 01 ingest-tsv classify 02 auto-tag 03 ai-tag 04 export 05 merge all audit clean-db
 
 DISTRO ?= void
 CATALOG ?= void-official
@@ -35,6 +35,10 @@ ai-tag:
 export:
 	uv run python src/05_export.py --distro $(DISTRO) --catalog $(CATALOG) $(ARGS)
 05: export
+
+# Merge dist/<distro>/<catalog>.tsv vào ../pnix-profiles/catalog/<distro>/<catalog>.tsv
+merge:
+	uv run python src/merge_to_profiles.py --distro $(DISTRO) --catalog $(CATALOG) $(ARGS)
 
 # Chạy tuần tự toàn bộ pipeline
 all:

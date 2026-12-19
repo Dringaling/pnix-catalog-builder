@@ -26,12 +26,12 @@ ai-tag:
 
 # Bước 05: Xuất thành phẩm -> dist/void-official.tsv
 export:
-	uv run python src/05_export.py
+	uv run python src/05_export.py $(ARGS)
 05: export
 
 # Chạy tuần tự cả 5 bước
 all:
-	uv run python src/run_all.py
+	uv run python src/run_all.py $(ARGS)
 
 # Chạy lại classify và in bảng thống kê để tinh chỉnh rules.toml
 audit: classify

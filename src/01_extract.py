@@ -1,10 +1,19 @@
+import argparse
 from collections import Counter, defaultdict
 from pathlib import Path
 import re
 import sys
 import fnmatch
 
-from common import DB_01_RAW, VOID_SRCPKGS, connect_db, hash_text, init_raw_schema
+from common import (
+    DEFAULT_CATALOG,
+    DEFAULT_DISTRO,
+    VOID_SRCPKGS,
+    connect_db,
+    hash_text,
+    init_raw_schema,
+    resolve_catalog_paths,
+)
 
 SCALAR_VAR_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.+)$")
 VAR_EXP_RE = re.compile(
@@ -323,7 +332,14 @@ def main() -> None:
                 if all_pkgs[dep]["base_pkg"] == rec["base_pkg"]:
                     sibling_refs[dep].add(name)
 
-    conn = connect_db(DB_01_RAW)
+    parser = argparse.ArgumentParser(description="Bước 01: Trích xuất metadata từ void-packages/srcpkgs.")
+    parser.add_argument("--distro", default=DEFAULT_DISTRO, help=f"Tên distro (mặc định: {DEFAULT_DISTRO})")
+    parser.add_argument("--catalog", default=DEFAULT_CATALOG, help=f"Tên catalog (mặc định: {DEFAULT_CATALOG})")
+    parser.add_argument("--repo-id", default="void", help="Giá trị repo_id (mặc định: void)")
+    args = parser.parse_args()
+    paths = resolve_catalog_paths(args.distro, args.catalog)
+
+    conn = connect_db(paths.db_01_raw)
     init_raw_schema(conn)
 
     rows = []
@@ -333,9 +349,12 @@ def main() -> None:
         rows.append(
             (
                 name,
+                args.repo_id,
+                "",
                 rec["base_pkg"],
                 rec["is_subpkg"],
                 desc,
+                "",
                 rec["homepage"],
                 rec["build_style"],
                 " ".join(rec["depends_list"]),
@@ -351,15 +370,15 @@ def main() -> None:
         conn.executemany(
             """
             INSERT INTO packages (
-                pkg, base_pkg, is_subpkg, short_desc, homepage, build_style,
-                depends, makedepends, depends_ref_count, makedepends_ref_count,
-                sibling_dep_by, desc_hash
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                pkg, repo_id, repo_url, base_pkg, is_subpkg, short_desc, long_desc,
+                homepage, build_style, depends, makedepends, depends_ref_count,
+                makedepends_ref_count, sibling_dep_by, desc_hash
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             rows,
         )
     conn.close()
-    print(f"Đã trích xuất {len(rows)} gói vào {DB_01_RAW}")
+    print(f"Đã trích xuất {len(rows)} gói vào {paths.db_01_raw}")
 
 
 if __name__ == "__main__":

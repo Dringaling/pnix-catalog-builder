@@ -1,0 +1,19 @@
+# Placeholder luật lọc (Bước 02) và auto-tag (Bước 03) cho Arch Linux / CachyOS / EndeavourOS.
+# Nguồn ingest: core.db, extra.db, multilib.db (.tar.gz chứa <pkg>/desc).
+
+[meta]
+distro = "arch"
+pkg_manager = "pacman"
+default_repo_id = "arch"
+status = "placeholder"
+
+[filter]
+# TODO: Arch/CachyOS không tách gói -devel; chủ yếu lọc thư viện ngôn ngữ theo reverse-depends:
+# drop_prefixes = ["lib", "lib32-", "python-", "perl-", "haskell-", "ruby-", "r-"]
+# drop_suffixes = ["-docs", "-debug"]
+drop_prefixes = []
+drop_suffixes = []
+
+[auto_tag]
+# TODO: Ánh xạ %GROUPS% (vd: xorg, plasma, gnome, base-devel, pro-audio) sang 81 tag
+rules = []

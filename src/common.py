@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from pathlib import Path
 import hashlib
 import shutil
@@ -7,14 +8,57 @@ import tomllib
 ROOT_DIR = Path(__file__).resolve().parent.parent
 VOID_SRCPKGS = ROOT_DIR / "void-packages" / "srcpkgs"
 CONFIG_DIR = ROOT_DIR / "config"
+INPUT_DIR = ROOT_DIR / "input"
 BUILD_DIR = ROOT_DIR / "build"
 CACHE_DIR = ROOT_DIR / "cache"
 DIST_DIR = ROOT_DIR / "dist"
 
-DB_01_RAW = BUILD_DIR / "01_raw.db"
-DB_02_CLASSIFIED = BUILD_DIR / "02_classified.db"
-DB_03_AUTO_TAGGED = BUILD_DIR / "03_auto_tagged.db"
-DB_04_AI_TAGGED = BUILD_DIR / "04_ai_tagged.db"
+DEFAULT_DISTRO = "void"
+DEFAULT_CATALOG = "void-official"
+
+SEARX_CACHE_FILE = CACHE_DIR / "searx_cache.jsonl"
+
+
+@dataclass(frozen=True)
+class CatalogPaths:
+    distro: str
+    catalog: str
+    input_tsv: Path
+    build_dir: Path
+    db_01_raw: Path
+    db_02_classified: Path
+    db_03_auto_tagged: Path
+    db_04_ai_tagged: Path
+    config_dir: Path
+    rules_toml: Path
+    taxonomy_toml: Path
+    ai_cache_file: Path
+    searx_cache_file: Path
+    dist_tsv: Path
+
+
+def resolve_catalog_paths(
+    distro: str = DEFAULT_DISTRO,
+    catalog: str = DEFAULT_CATALOG,
+) -> CatalogPaths:
+    build_dir = BUILD_DIR / distro / catalog
+    config_dir = CONFIG_DIR / distro
+    return CatalogPaths(
+        distro=distro,
+        catalog=catalog,
+        input_tsv=INPUT_DIR / distro / f"{catalog}.tsv",
+        build_dir=build_dir,
+        db_01_raw=build_dir / "01_raw.db",
+        db_02_classified=build_dir / "02_classified.db",
+        db_03_auto_tagged=build_dir / "03_auto_tagged.db",
+        db_04_ai_tagged=build_dir / "04_ai_tagged.db",
+        config_dir=config_dir,
+        rules_toml=config_dir / "rules.toml",
+        taxonomy_toml=CONFIG_DIR / "taxonomy.toml",
+        ai_cache_file=CACHE_DIR / distro / f"ai_tags.{catalog}.jsonl",
+        searx_cache_file=SEARX_CACHE_FILE,
+        dist_tsv=DIST_DIR / distro / f"{catalog}.tsv",
+    )
 
 
 def connect_db(db_path: Path) -> sqlite3.Connection:
@@ -37,10 +81,13 @@ def init_raw_schema(conn: sqlite3.Connection) -> None:
         """
         DROP TABLE IF EXISTS packages;
         CREATE TABLE packages (
-            pkg                   TEXT PRIMARY KEY,
+            pkg                   TEXT NOT NULL,
+            repo_id               TEXT NOT NULL DEFAULT 'void',
+            repo_url              TEXT NOT NULL DEFAULT '',
             base_pkg              TEXT NOT NULL,
             is_subpkg             INTEGER NOT NULL,
             short_desc            TEXT NOT NULL DEFAULT '',
+            long_desc             TEXT NOT NULL DEFAULT '',
             homepage              TEXT NOT NULL DEFAULT '',
             build_style           TEXT NOT NULL DEFAULT '',
             depends               TEXT NOT NULL DEFAULT '',
@@ -48,15 +95,18 @@ def init_raw_schema(conn: sqlite3.Connection) -> None:
             depends_ref_count     INTEGER NOT NULL DEFAULT 0,
             makedepends_ref_count INTEGER NOT NULL DEFAULT 0,
             sibling_dep_by        TEXT NOT NULL DEFAULT '',
-            desc_hash             TEXT NOT NULL DEFAULT ''
+            desc_hash             TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (pkg, repo_id)
         );
         CREATE INDEX idx_packages_base ON packages(base_pkg);
         """
     )
 
 
-def load_toml(filename: str) -> dict:
-    path = CONFIG_DIR / filename
+def load_toml(path_or_name: str | Path) -> dict:
+    path = Path(path_or_name)
+    if not path.is_absolute():
+        path = CONFIG_DIR / path
     with path.open("rb") as f:
         return tomllib.load(f)
 

@@ -11,10 +11,10 @@ import sqlite3
 import sys
 import tomllib
 
-ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_DB = ROOT / "build" / "04_ai_tagged.db"
+from common import DEFAULT_CATALOG, DEFAULT_DISTRO, ROOT_DIR, resolve_catalog_paths
+
+ROOT = ROOT_DIR
 DEFAULT_TAXONOMY = ROOT / "config" / "taxonomy.toml"
-DEFAULT_OUTPUT = ROOT / "dist" / "void-official.tsv"
 
 TSV_HEADER = ("pkg", "desc", "repo_id", "tags", "repo_url", "long_desc")
 CTRL_RE = re.compile(r"[\x00-\x1f\x7f]+")
@@ -76,9 +76,16 @@ def validate_tags(raw_tags: str, valid_tags: set[str], max_tags: int = 10) -> tu
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Bước 05: Validate tags theo taxonomy.toml và xuất dist/void-official.tsv (6 cột)."
+        description="Bước 05: Validate tags theo taxonomy.toml và xuất dist/<distro>/<catalog>.tsv (6 cột)."
     )
-    parser.add_argument("--db", type=Path, default=DEFAULT_DB, help=f"Đường dẫn SQLite (mặc định: {DEFAULT_DB})")
+    parser.add_argument("--distro", default=DEFAULT_DISTRO, help=f"Tên distro (mặc định: {DEFAULT_DISTRO})")
+    parser.add_argument("--catalog", default=DEFAULT_CATALOG, help=f"Tên catalog (mặc định: {DEFAULT_CATALOG})")
+    parser.add_argument(
+        "--db",
+        type=Path,
+        default=None,
+        help="Đường dẫn SQLite (mặc định: build/<distro>/<catalog>/04_ai_tagged.db)",
+    )
     parser.add_argument(
         "--taxonomy",
         type=Path,
@@ -88,8 +95,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output",
         type=Path,
-        default=DEFAULT_OUTPUT,
-        help=f"File TSV đầu ra (mặc định: {DEFAULT_OUTPUT})",
+        default=None,
+        help="File TSV đầu ra (mặc định: dist/<distro>/<catalog>.tsv)",
     )
     parser.add_argument("--repo-id", default="void", help="Giá trị cột repo_id (mặc định: void)")
     parser.add_argument("--repo-url", default="", help="Giá trị cột repo_url (mặc định: rỗng cho repo chính thức)")
@@ -109,9 +116,12 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
+    paths = resolve_catalog_paths(args.distro, args.catalog)
+    db_path = args.db or paths.db_04_ai_tagged
+    out_path = args.output or paths.dist_tsv
 
-    if not args.db.exists():
-        print(f"[Lỗi] Không tìm thấy database: {args.db}", file=sys.stderr)
+    if not db_path.exists():
+        print(f"[Lỗi] Không tìm thấy database: {db_path}", file=sys.stderr)
         return 1
 
     try:
@@ -124,7 +134,7 @@ def main() -> int:
     rel_tax = args.taxonomy.relative_to(ROOT) if args.taxonomy.is_relative_to(ROOT) else args.taxonomy
     print(f"Đã nạp {len(valid_tags)} tag hợp lệ từ {rel_tax}")
 
-    conn = sqlite3.connect(args.db)
+    conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
     try:
         db_cols = {r["name"] for r in conn.execute("PRAGMA table_info(packages)").fetchall()}
@@ -137,6 +147,8 @@ def main() -> int:
         has_ai_status = "ai_status" in db_cols
         has_tag_source = "tag_source" in db_cols
         has_long_desc = "long_desc" in db_cols
+        has_repo_id = "repo_id" in db_cols
+        has_repo_url = "repo_url" in db_cols
 
         select_cols = ["pkg", "short_desc", "route", "tags"]
         if has_ai_status:
@@ -145,9 +157,14 @@ def main() -> int:
             select_cols.append("tag_source")
         if has_long_desc:
             select_cols.append("long_desc")
+        if has_repo_id:
+            select_cols.append("repo_id")
+        if has_repo_url:
+            select_cols.append("repo_url")
 
+        order_clause = "pkg COLLATE BINARY ASC, repo_id COLLATE BINARY ASC" if has_repo_id else "pkg COLLATE BINARY ASC"
         rows = conn.execute(
-            f"SELECT {', '.join(select_cols)} FROM packages ORDER BY pkg COLLATE BINARY ASC"
+            f"SELECT {', '.join(select_cols)} FROM packages ORDER BY {order_clause}"
         ).fetchall()
     finally:
         conn.close()
@@ -211,7 +228,16 @@ def main() -> int:
         # 5. Xuất đúng 6 cột: pkg, desc, repo_id, tags, repo_url, long_desc
         desc = sanitize_tsv_field(row["short_desc"])
         long_desc = sanitize_tsv_field(row["long_desc"]) if has_long_desc else ""
-        record = (pkg, desc, repo_id, ",".join(clean_tags), repo_url, long_desc)
+        row_repo_id = sanitize_tsv_field(row["repo_id"]) if has_repo_id else ""
+        row_repo_url = sanitize_tsv_field(row["repo_url"]) if has_repo_url else ""
+        record = (
+            pkg,
+            desc,
+            row_repo_id or repo_id,
+            ",".join(clean_tags),
+            row_repo_url or repo_url,
+            long_desc,
+        )
         line = "\t".join(record)
 
         if line.count("\t") != len(TSV_HEADER) - 1:
@@ -222,17 +248,17 @@ def main() -> int:
         for t in clean_tags:
             tag_counter[t] += 1
 
-    # Ghi atomic ra dist/void-official.tsv (UTF-8, LF)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = args.output.with_suffix(args.output.suffix + ".tmp")
+    # Ghi atomic ra dist/<distro>/<catalog>.tsv (UTF-8, LF)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
     with tmp_path.open("w", encoding="utf-8", newline="\n") as f:
         f.write("\t".join(TSV_HEADER) + "\n")
         for line in exported_lines:
             f.write(line + "\n")
-    tmp_path.replace(args.output)
+    tmp_path.replace(out_path)
 
     # Báo cáo tổng kết
-    rel_out = args.output.relative_to(ROOT) if args.output.is_relative_to(ROOT) else args.output
+    rel_out = out_path.relative_to(ROOT) if out_path.is_relative_to(ROOT) else out_path
     unused_tags = sorted(valid_tags - set(tag_counter.keys()))
 
     print("\n================ BÁO CÁO XUẤT CATALOG (BƯỚC 05) ================")

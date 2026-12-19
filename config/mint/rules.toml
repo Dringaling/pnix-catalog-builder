@@ -1,0 +1,22 @@
+# Placeholder luật lọc (Bước 02) và auto-tag (Bước 03) cho Debian / Ubuntu / Linux Mint / MX Linux.
+# Nguồn ingest: file Packages.gz tải từ mirror apt (định dạng RFC822).
+
+[meta]
+distro = "mint"
+pkg_manager = "apt"
+default_repo_id = "apt"
+status = "placeholder"
+
+[filter]
+# TODO: Loại nhanh qua trường Section của Debian/APT:
+# drop_sections = ["libs", "oldlibs", "libdevel", "debug", "ocaml", "haskell", "perl", "doc"]
+# drop_suffixes = ["-dev", "-dbg", "-dbgsym", "-doc", "-common", "-data"]
+# drop_prefixes = ["lib", "gir1.2-"]
+drop_sections = []
+drop_prefixes = []
+drop_suffixes = []
+
+[auto_tag]
+# TODO: Ánh xạ Section / tên gói sang 81 tag trong config/taxonomy.toml
+# (vd: fonts-* -> font, *-l10n-* -> i18n, mint-* -> desktop/sys)
+rules = []

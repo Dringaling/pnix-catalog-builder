@@ -1180,7 +1180,7 @@ coin-or-cbc	COIN-OR Branch-and-Cut solver	void	science,dev,cli,build
 coin-or-osi	COIN-OR Open Solver Interface	void	dev,toolkit,build,cli,sys		
 coin-or-sample	COIN-OR Sample Data	void	science,dev,cli,toolkit		
 coin-or-utils	COIN-OR collection of utility classes	void	dev,toolkit,build,cli,sys		
-coin-or-utils-devel	COIN-OR collection of utility classes - development files	void	dev,devel		
+coin-or-utils-devel	COIN-OR collection of utility classes - development files	void	dev,devel,build,sys,toolkit		
 coin3	High-level 3D graphics toolkit	void	3d,toolkit,dev,gui,cli		
 collectd	Daemon which collects system performance statistics periodically	void	daemon,sys,monitor,cli		
 collectd-utils	Daemon which collects system performance statistics periodically - utilities	void	sys,monitor,daemon,cli		
@@ -5024,9 +5024,11 @@ musl-obstack-devel	Implementation of obstack for musl libc - development files	v
 musl-rpmatch	Implementation of rpmatch(3) for musl libc	void	sys,dev,cli		
 mutt	Mutt Mail Client	void	mail,cli,tui		
 mycelium	End-to-end encrypted IPv6 overlay network	void	net,crypto,sys,daemon		
+mymcplus	PlayStation 2 memory card manager	void	sys,file,gui,cli		
 mypaint	Graphics application for digital painters	void	image,gui,toolkit,cli		
 mypaint-brushes	Brushes used by MyPaint and other software using libmypaint	void	image,toolkit,file		
 myrddin	Myrddin systems programming language compiler and tools	void	lang,dev,build,cli		
+myrepos	Multiple Repository management tool	void	pkg,sys,cli		
 mysql++	C++ wrapper for MySQLs C API	void	db,dev,lang		
 mythes	Simple thesaurus that uses a structured text data	void	text,viewer,cli		
 mytop	Top-like query monitor for MariaDB	void	monitor,db,tui,sys		
@@ -5078,6 +5080,8 @@ necho	minimal, sensible alternatives to echo(1)	void	cli,sys,shell
 nemesis	Command-line network packet crafting and injection utility	void	net,dev,cli,sys		
 nemiver	Graphical front-end for gdb	void	dev,gui,tui,editor		
 nemo	Cinnamon file manager (nautilus fork)	void	file,gui,desktop,cli		
+nemo-audio-tab	Nemo audio tab extension	void	desktop,gui,file		
+nemo-compare	Nemo compare extension	void	desktop,gui,file		
 nemo-devel	Cinnamon file manager (nautilus fork) - development files	void	file,devel,dev,gui,desktop		
 nemo-emblems	Nemo extension for changing emblems in files/dirs	void	file,desktop,gui		
 nemo-extensions	Extensions for nemo file manager	void	file,desktop,gui		
@@ -5215,15 +5219,20 @@ noto-fonts-ttf	Google Noto TTF Fonts	void	font,theme,i18n
 noto-fonts-ttf-extra	Google Noto TTF Fonts - additional variants	void	font,i18n,theme		
 noto-fonts-ttf-variable	Google Noto TTF Fonts - variable weight fonts	void	font,i18n,theme,sys		
 novaboot	Tool that automates booting of operating systems on hardware or in qemu	void	kernel,vm,sys,cli		
+npapi-sdk	Netscape Plugin API (NPAPI)	void	compat,dev,sys,file		
 nq	Unix command line queue utility	void	sys,cli,text		
 nqp	Lightweight Raku-like environment for virtual machines	void	vm,lang,sys,cli		
 nrg2iso	Simple tool to convert from Nero Burning Rom (NRG) to ISO	void	archive,cli,file		
 nrpe	Nagios Remote Plugin Executor	void	sys,daemon,net,cli		
 nscd	GNU C library - Name Service Cache Daemon	void	sys,daemon,net,cli		
 nsd	Authoritative only, high performance and simple DNS server	void	server,net,sys,daemon		
+nsgenbind	Tool to generate javascript to dom bindings from w3c webid files	void	web,dev,cli,sys		
 nsjail	Light-weight process isolation tool	void	security,sys,cli,dev		
 nspr	NetScape Portable Runtime	void	compat,sys,dev		
 nss-devel	Mozilla Network Security Services - development files	void	security,devel,dev,net,crypto		
+nss-mdns	NSS module for Multicast DNS name resolution	void	net,sys,dev,cli		
+nss-pam-ldapd	NSS and PAM support for LDAP	void	sys,security,net,dev		
+nss_wrapper	Wrapper for the user, group and hosts NSS API	void	sys,dev,cli,toolkit		
 nsss	Minimal competing implementation of glibc's Name Switch Service	void	sys,dev		
 nsxiv	Neo (or New or Not) Simple (or Small or Suckless) X Image Viewer	void	image,viewer,gui,cli		
 ntdsextract2	Display contents of Active Directory database files	void	text,security,cli,dev		
@@ -5297,7 +5306,9 @@ occt-devel	OpenCASCADE Technology - library for CAD/CAM/CAE applications - devel
 ocean-sound-theme	Ocean Sound Theme for Plasma	void	theme,desktop,toolkit,gui		
 ocl-icd	Generic OpenCL ICD loader/demultiplexer	void	hw,driver,sys,kernel		
 oclock	Round X clock	void	tui,wm,gui,sys		
+ocs-url	Install helper program for OpenCollaborationServices (ocs://)	void	net,sys,cli		
 octave	High-level language, primarily intended for numerical computations	void	science,lang,gui,cli		
+octoxbps	Qt-based XBPS front-end	void	desktop,gui,toolkit,media		
 odilia	Fast screenreader for the *nix desktop	void	gui,cli,sys,input		
 odo	An atomic odometer for the command line	void	tui,cli,sys		
 odt2txt	Simple converter from OpenDocument Text to plain text	void	doc,text,cli		
@@ -5327,6 +5338,7 @@ olsrd	Daemon for Optimized Link State Routing Protocol from olsr.org	void	daemon
 onboard	Onscreen keyboard useful for everybody	void	input,gui,toolkit,sys		
 onedrive	OneDrive Client for Linux	void	sync,cli,file,net		
 onefetch	Git repository summary on your terminal	void	vcs,cli,tui,dev		
+oneko	Cat that chases around your cursor	void	sys,cli,tui		
 oniguruma-devel	Multi-charset regular expressions library - development files	void	text,devel,dev,build,cli		
 oniux	Isolate an arbitrary application over the Tor network	void	privacy,net,container,sys,cli		
 opam	OCaml package manager	void	lang,pkg,dev,build		
@@ -5352,6 +5364,7 @@ openexr	High dynamic-range (HDR) image file format	void	image,codec,toolkit,cli
 openfortivpn	Client for PPP+SSL VPN tunnel services	void	vpn,remote,net,cli,security		
 openfpgaloader	Universal utility for programming FPGA	void	hw,driver,build,cli,sys		
 openh264-devel	OpenH264 is a codec library which supports H.264 encoding and decoding - development files	void	codec,devel,dev,media,driver		
+openhantek	Hantek Oscilloscope Software	void	hw,viewer,gui,cli,sys		
 openjade	SGML/XML parser toolkit and DSSSL engine	void	text,dev,lang,build,cli		
 openjdk	OpenJDK Java Development Kit (meta)	void	lang,dev,sys,toolkit		
 openjdk-jre	OpenJDK Java Development Kit (meta) - runtime components	void	lang,sys,daemon		
@@ -5388,6 +5401,7 @@ openpgp-card-tool-git	OpenPGP card tool for Git signing and verification	void	vc
 openpgp-card-tools	Tools for inspecting, configuring and using OpenPGP cards	void	crypto,security,cli,dev		
 openra	Open-source implementation of the Red Alert engine	void	game,compat,cli,viewer		
 openradtool	Web application source generator	void	dev,build,cli		
+openrazer-meta	Meta package for installing all required OpenRazer packages	void	hw,dev,gui,cli,sys		
 openresolv	Management framework for resolv.conf	void	sys,net,cli		
 openrgb	Open source RGB lighting control	void	hw,sys,daemon,gui		
 opensc	Tools and libraries for smart cards	void	crypto,security,dev,cli		
@@ -5460,7 +5474,9 @@ othman	Quran browser and search engine	void	viewer,gui,doc,lang
 otpw	A one-time password login package	void	password,cli,security		
 otter-browser	Web browser aiming to recreate the best aspects of the classic Opera UI	void	browser,gui,web,desktop		
 ouch	CLI utility for easily compressing and decompressing files and dirs	void	archive,cli,sys		
+oue	Only unique element filter	void	text,cli,sys		
 outguess	Universal steganographic tool	void	security,file,cli		
+outils	Some non-standard OpenBSD tools	void	sys,cli,dev		
 ov	Feature-rich terminal-based text viewer	void	tui,viewer,text,cli		
 overpass-otf	Open source font family inspired by Highway Gothic	void	font,icon		
 oversteer	Graphical Steering Wheel Manager for Linux	void	hw,gui,sys		
@@ -5553,8 +5569,10 @@ pass-import	Pass extension for importing data from most password managers	void	p
 pass-otp	Pass extension for managing one-time-password (OTP) tokens	void	password,security,tui,cli		
 pass-update	Pass extension providing an easy flow for updating passwords	void	password,dev,cli,sys		
 passage	Stores, retrieves, generates, and synchronizes passwords securely	void	password,sync,cli,security		
+passff-host	Host app for the WebExtension PassFF	void	ai,web,cli,dev,sys		
 passmenu	Dmenu-based interface to pass	void	password,tui,editor,cli		
 passphrase2pgp	Generate a PGP key from a passphrase	void	crypto,password,cli,dev		
+passt	Plug A Simple Socket Transport	void	net,sys,cli,daemon		
 passwdqc	Password strength checking and policy enforcement toolset	void	security,sys,cli		
 passwordsafe	Simple & Secure Password Management	void	password,gui,sys,security		
 pastebinit	Pastebin command-line client	void	text,cli,file,tui		
@@ -5595,6 +5613,7 @@ pcsclite	Middleware to access a smart card using SCard API (PC/SC)	void	hw,sys,d
 pcsclite-devel	Middleware to access a smart card using SCard API (PC/SC) - development files	void	devel,dev,sys,hw,security		
 pcsxr	Sony PlayStation (PSX) emulator based on the PCSX-df project	void	game,vm,compat,gui		
 pd	Pure Data real-time music and multimedia environment	void	audio,media,gui,toolkit,cli		
+pd-mapper	Qualcomm Protection Domain mapper	void	hw,driver,sys,kernel,dev		
 pdd	Tiny date, time diff calculator	void	cli,text,sys		
 pdf.js	Portable Document Format (PDF) viewer built with HTML5	void	viewer,gui,pdf,web		
 pdf2djvu	Create DjVu files from PDF files	void	doc,pdf,cli,image		
@@ -5804,6 +5823,7 @@ pidgin-window-merge	Pidgin plugin that merges the Buddy List and the conversatio
 pigz	Parallel implementation of gzip	void	archive,cli,sys		
 pijul	Distributed version control system based on patches	void	vcs,dev,cli,sync		
 pika-backup	GNOME Frontend for BorgBackup	void	backup,gui,file,sys		
+pilot-link	Suite of tools to connect your Palm or PalmOS® handheld	void	hw,compat,sys,cli,dev		
 pim-data-exporter	Import and export KDE PIM settings	void	pim,gui,office,cli		
 pimcommon-devel	Common libraries for KDE PIM - development files	void	desktop,devel,dev,toolkit,gui		
 pimsync	Synchronize calendars and contacts	void	pim,sync,cli,gui		
@@ -5846,6 +5866,7 @@ pjproject	Open source SIP and media stack	void	net,server,dev,sys,cli
 pkg-config	System for managing library compile/link flags	void	build,dev,cli,sys		
 pkgconf	Provides compiler and linker configuration	void	build,dev,cli,sys		
 pkgtop	Interactive package manager and resource monitor	void	monitor,tui,sys,cli,dev		
+plan9port	Port of many Plan 9 programs to Unix-like operating systems	void	sys,compat,cli,dev,file		
 planarity	Graph algorithms for planar embedding and related algorithms	void	dev,science,build,cli		
 planify	Task manager with Todoist support designed for GNU/Linux	void	pim,tui,dev,cli		
 plank	Elegant, simple, clean dock	void	desktop,wm,gui,sys,cli		
@@ -6051,6 +6072,7 @@ psutils	Set of utilities to manipulate PostScript files	void	doc,cli,sys
 ptex	Per-Face Texture Mapping for Production Rendering	void	3d,dev,image,cli		
 ptyxis	Terminal for a container-oriented desktop	void	wm,desktop,wayland,gui		
 public-inbox	An 'archives first' approach to mailing lists	void	mail,cli,sys		
+public-suffix	Public Suffix List	void	net,sys,text,cli		
 puddletag	Powerful, simple, spreadsheet-like audio tag editor	void	audio,gui,media,cli		
 pueue	Command-line tool for managing long-running tasks	void	sys,cli,daemon,tui		
 pugixml	Light-weight, simple and fast XML parser for C++ with XPath support	void	text,dev,toolkit,cli		
@@ -6085,6 +6107,7 @@ pyotherside	Asynchronous Python 3 Bindings for Qt 5	void	lang,toolkit,dev,gui
 pyradio	Curses based internet radio player	void	audio,player,tui,lang,cli		
 pyright	Static type checker and language server for Python	void	lsp,dev,lang,cli		
 pysolfc	Python solitaire game collection	void	game,gui,toolkit,lang		
+pysolfc-cardsets	PySolFC Cardsets	void	lang,dev,ai,cli		
 pystring	C++ functions matching interface/behavior of python strings	void	dev,toolkit,cli		
 python	Python programming language (metapackage)	void	lang,dev,cli,sys		
 python-rrdtool	Data logging and graphing system for time series data	void	text,sys,cli,dev		
@@ -6196,6 +6219,7 @@ qgo	Go/Weiqi/Baduk client that supports the IGS, GTP and SGF protocols	void	game
 qhttpengine	HTTP server for Qt applications	void	server,web,toolkit,dev		
 qhull	Computes volumes, surface areas and approximations to the convex hull	void	science,dev,cli,build		
 qimgv	Cross-platform image viewer with webm support	void	image,viewer,gui,media,cli		
+qingy	Qingy Is Not Getty	void	text,lang,cli		
 qiv	Quick Image Viewer	void	image,viewer,gui,cli		
 qjackctl	JACK Audio Connection Kit - Qt GUI Interface	void	audio,gui,media,sys,toolkit		
 qlementine	Modern QStyle for desktop Qt6 applications	void	theme,toolkit,gui,desktop		
@@ -6387,6 +6411,7 @@ recordmydesktop	X11 desktop session recorder	void	record,video,x11,gui,cli
 recutils	Utilities to deal with recfiles	void	sys,cli,file		
 redir	Redirect TCP connections	void	net,sys,daemon,cli		
 redis	Advanced key-value store	void	db,server,sys,cli		
+redland	Redland Resource Description Framework (RDF) - Utilities	void	dev,text,cli,sys		
 redland-storage-mysql	Redland Resource Description Framework (RDF) - MySQL storage backend	void	db,server,sys,toolkit,dev		
 redland-storage-pgsql	Redland Resource Description Framework (RDF) - PostgreSQL storage backend	void	db,server,sys,toolkit,dev		
 redland-storage-sqlite	Redland Resource Description Framework (RDF) - SQLite storage backend	void	db,server,sys,toolkit,dev		
@@ -6428,6 +6453,7 @@ revive	Drop-in replacement for golint	void	lsp,dev,cli,lang,sys
 rex	Perl-based Deployment and Configuration Management	void	dev,build,cli,sys,lang		
 rgb	Xorg color name database & tools	void	x11,sys,cli,driver		
 rhash	Utility for computing hash sums and creating magnet links	void	cli,text,sys		
+rhino	Mozilla's JavaScript written entirely in Java	void	lang,dev,cli,sys		
 rhythmbox	GNOME integrated music management application	void	media,player,gui,audio,desktop		
 riff	Diff filter highlighting which line parts have changed	void	text,cli,dev,tui,build		
 rime-plum	Rime configuration manager and input schema repository	void	i18n,input,cli,sys		
@@ -6461,6 +6487,7 @@ rnnoise-devel	Recurrent neural network for audio noise reduction - development f
 robin-map	Fast hash map and hash set using robin hood hashing	void	dev,build,lang,cli		
 robotfindskitten	Yet another zen simulation	void	game,gui,cli		
 roccat-tools	Roccat mouse and keyboard drivers	void	hw,driver,sys,cli		
+rock64-base	Void Linux Rock64 platform package	void	kernel,sys,dev		
 rock64-uboot	Das U-Boot for the Rock64 SBC	void	kernel,hw,sys		
 rocker	Docker based build environment	void	container,build,dev,cli		
 rockpro64-base	Void Linux RockPro64 platform package	void	kernel,sys,daemon		
@@ -6468,6 +6495,7 @@ rockpro64-uboot	Das U-Boot for the RockPro64 SBC	void	kernel,hw,sys
 rocksdb	RocksDB is a embeddable, persistent key-value store for fast storage	void	db,dev,toolkit		
 rocksndiamonds	Arcade style game	void	game,gui,media		
 rocq	Proof assistant written in OCaml	void	dev,lang,cli,tui		
+rocq-stdlib	Standard library for the Rocq Prover	void	dev,lang,cli,sys		
 rofi	Window switcher, run dialog and dmenu replacement	void	tui,wm,editor,cli,desktop		
 rofi-calc	Do live calcualtions in rofi	void	tui,cli,gui,toolkit		
 rofi-emoji	Emoji selector plugin for Rofi	void	tui,cli,editor		
@@ -6500,6 +6528,7 @@ rpi-usbboot	Raspberry Pi USB booting code, moved from tools repository	void	kern
 rpi-utils	Collection of utilities for Raspberry Pi	void	sys,cli,hw,build		
 rpi5-kernel	Linux kernel for Raspberry Pi 5 (6.12 series)	void	kernel,sys,driver		
 rpi5-kernel-headers	Linux kernel for Raspberry Pi 5 (6.12 series) - source headers for 3rd party modules	void	kernel,devel,sys,driver		
+rpm	Red Hat Package Management Utils	void	pkg,sys,cli,dev		
 rpm-python3	Red Hat Package Management Utils - python bindings	void	dev,lang,sys,cli		
 rpmextract	Script to convert or extract RPM archives	void	archive,cli,pkg,dev		
 rr	Nondeterministic debugger	void	dev,lsp,tui,cli		
@@ -6521,6 +6550,7 @@ rsyslog-gssapi	Enhanced multi-threaded syslog daemon - Kerberos5 GSSAPI add-on	v
 rsyslog-mysql	Enhanced multi-threaded syslog daemon - MySQL add-on	void	daemon,db,sys,server		
 rsyslog-postgresql	Enhanced multi-threaded syslog daemon - PostgreSQL add-on	void	daemon,db,sys,server		
 rtags	C/C++ indexer with integration for Emacs based on clang	void	dev,lsp,editor,cli		
+rtaudio	C++ classes for common Linux, MacOS and Windows realtime audio APIs	void	audio,media,lang,cli,dev		
 rtkit	Realtime Policy and Watchdog Daemon	void	daemon,sys,kernel		
 rtl-sdr	Turns your Realtek RTL2832 based DVB dongle into a SDR receiver - helper and test programs	void	hw,driver,cli,sys,audio		
 rtl8723bt-firmware	Firmware for RTL8723BT	void	driver,hw,kernel		
@@ -6563,6 +6593,7 @@ rust-cargo-audit	Audit Cargo.lock for crates with security vulnerabilities	void	
 rust-cargo-bloat	Find out what takes most of the space in your executable	void	cli,dev,sys		
 rust-sccache	Sccache is a ccache-like tool	void	build,cli,dev		
 rust-src	Safe, concurrent, practical systems language - source code	void	lang,dev,build,cli		
+rust-wasm	Safe, concurrent, practical systems language - wasm	void	lang,dev,sys,cli		
 rustnet	Cross-platform network monitoring terminal UI tool built with Rust	void	tui,net,sys,cli,dev		
 rustup	Rust toolchain installer	void	lang,pkg,sys,cli		
 rusty-diceware	Commandline diceware, sans dice, written in rustlang	void	crypto,cli,dev,security		
@@ -6595,12 +6626,15 @@ s6-portable-utils-man-pages	Documentation for s6-portable-utils in mdoc(7) forma
 s6-rc	Service manager of the s6 init system	void	sys,daemon,kernel		
 sabnzbd	Open Source Binary Newsreader written in Python	void	download,server,daemon,lang		
 sacc	Terminal gopher client	void	cli,viewer,net		
+sacjava	Simple API for CSS Java library	void	lang,dev,web,sys		
+safeeyes	Tool to reduce and prevent repetitive strain injury	void	sys,cli,hw,desktop		
 sage-data-combinatorial_designs	Data for combinatorial designs	void	science,dev,viewer,cli		
 sage-data-conway_polynomials	Database of Conway polynomials over finite fields	void	science,db,lang		
 sage-data-elliptic_curves	Database of elliptic curves	void	science,db,viewer,cli		
 sage-data-graphs	Database of graphs	void	science,dev,viewer,cli		
 sage-data-polytopes_db	Database of 2 and 3-dimensional reflexive polytopes	void	science,dev,viewer,cli		
 sagemath	Open source mathematics software	void	science,lang,gui,tui,cli		
+sagemath-giac	Support for using Giac within SageMath	void	science,lang,dev,cli		
 sakura	Simple but powerful libvte based terminal emulator	void	term,cli,tui		
 saldl	CLI downloader optimized for speed and early preview	void	download,cli,net		
 salt	Remote execution system, and configuration manager	void	sys,server,dev,cli,net		
@@ -6620,6 +6654,7 @@ samsung-unified-driver	Unified Linux Driver for Samsung printers and scanners	vo
 samurai	Ninja-compatible build tool written in C	void	build,dev,cli		
 sandbar	Bar (similar to dwm) for the river wayland compositor	void	wm,wayland,term,gui		
 sandboxfs	Virtual filesystem for sandboxing	void	sys,security,dev,file		
+sandfox	Runs Firefox and other apps in a filesystem sandbox	void	security,container,sys,cli		
 sandy	A simple ncurses text editor	void	editor,tui,cli,dev		
 sane	Scanner Access Now Easy	void	print,hw,daemon,cli		
 sane-airscan	SANE universal driver for eSCL (Apple AirScan) and WSD	void	driver,print,hw,sys		
@@ -6632,6 +6667,7 @@ sauerbraten	3D game engine (more powerful redesign of the Cube engine) and FPS g
 sauerbraten-server	3D game engine (more powerful redesign of the Cube engine) and FPS game - standalone server	void	game,server,net,cli,dev		
 sbc-devel	Bluetooth Subband Codec (SBC) library - development files	void	codec,devel,dev,audio,hw		
 sbcl	Steel Bank Common Lisp	void	lang,dev,sys		
+sbcl-source	Steel Bank Common Lisp -- source files	void	lang,dev,build,sys		
 sbctl	Secure Boot key manager	void	security,sys,kernel,cli		
 sblg	Simple off-line blog utility	void	doc,cli,viewer,text		
 sbsigntool	Signing utility for UEFI secure boot	void	security,kernel,sys,cli		
@@ -6734,6 +6770,7 @@ shadowsocks-libev	Lightweight secured socks5 proxy for embedded devices and low 
 shadowsocks-rust	Rust port of shadowsocks, a fast lightweight obfuscated tunnel proxy	void	proxy,lang,net,sys,daemon		
 shake	Defragmenter that runs in userspace while the system is used	void	sys,cli,disk		
 shapelib-tools	Library for reading and writing of ESRI Shapefiles - tools	void	science,toolkit,cli,file		
+shared-desktop-ontologies	Provide RDF vocabularies for the Semantic Desktop	void	knowledge,dev,text,sys		
 shared-mime-info	Core database of common types	void	sys,toolkit,file		
 sharenix	ShareX clone for linux and FreeBSD	void	image,gui,cli		
 sharutils	Makes so-called shell archives out of many files	void	archive,cli,sys		
@@ -6744,6 +6781,7 @@ shfmt	Shell parser and formatter	void	dev,text,cli,shell
 shiboken6	CPython bindings generator for C++ libraries	void	lang,dev,toolkit,sys		
 shikane	Deterministic dynamic output configuration tool	void	sys,dev,cli,text		
 shinit	Minimalist approach to cloud-init style provisioning	void	sys,daemon,cli,kernel		
+shiori	Simple bookmark manager built with Go	void	file,cli,lang,tui,dev		
 shmux	Shell multiplexer (parallel SSH)	void	shell,tui,remote,cli		
 shntool	Multi-purpose WAVE data processing and reporting utility	void	audio,cli,media,sys		
 shorewall	Iptables-based firewall for Linux systems	void	security,sys,daemon,cli		
@@ -6764,6 +6802,8 @@ sigil	Multi-platform EPUB ebook editor	void	ebook,editor,gui,doc
 signal-backup-decode	Decode Signal Android Backups	void	crypto,cli,dev		
 signify	OpenBSD cryptographic signing and verification tool	void	crypto,security,cli,sys		
 signing-party	OpenPGP tools for signing keys, keyring analysis, and party preparation	void	crypto,security,cli,dev		
+signon-kwallet-extension	KWallet integration for signon framework	void	sys,desktop,security,toolkit		
+signon-plugin-oauth2	OAuth 1.0/2.0 plugin for the SignOn daemon	void	sys,net,security,dev		
 signon-ui	Online Accounts Sign-on UI	void	sys,gui,desktop,toolkit		
 signond	Daemon providing SSO over D-Bus for the gSSO framework	void	daemon,sys,server,toolkit		
 signond-devel	Daemon providing SSO over D-Bus for the gSSO framework - development files	void	sys,security,devel,dev,daemon		
@@ -6784,14 +6824,17 @@ sing-box	Universal proxy platform	void	proxy,net,server,lang
 singular	Computer algebra system for polynomial computations	void	science,dev,cli,tui		
 sinit	Simple init, initially based on Rich Felker’s minimal init	void	sys,shell,daemon		
 sioyek	PDF viewer designed for reading research papers and technical books	void	pdf,viewer,gui,doc		
+sip	SIP - Python 3 bindings generator for C/C++ libraries	void	lang,dev,cli,sys		
 sipcalc	Console based ip subnet calculator	void	cli,net,toolkit		
 siril	Free astronomical image processing software	void	image,gui,science,cli,dev		
 sisl	SINTEF Spline Library	void	dev,build,lang,sys		
+sispmctl	Application to control GEMBIRD (m)SiS-PM devices	void	hw,sys,cli,dev		
 skaffold	Easy and repeatable Kubernetes development	void	container,dev,cli,build,sys		
 skalibs-devel	General purpose libraries for building software from skarnet.org - development files	void	dev,devel,toolkit,build,sys		
 skanlite	Image Scanning Application	void	image,gui,cli,sys		
 skanpage	Multi-page scanning application	void	image,gui,cli,sys		
 skate	Personal key value store	void	password,tui,dev,cli		
+skb	Simple keyboard layout indicator	void	sys,term,cli,input		
 skim	Fuzzy Finder in rust	void	tui,editor,cli,file,dev		
 skippy-xd	Expose-like full-screen task-switcher for X11	void	wm,x11,gui,sys		
 skktools	Dictionary maintenance tools for the SKK	void	doc,cli,dev		
@@ -6845,6 +6888,7 @@ sndio-devel	Small audio and MIDI framework part of the OpenBSD project -- develo
 snes9x-gtk	SNES Emulator	void	game,video,gui,compat,player		
 sniproxy	Proxies incoming HTTP and TLS connections based on the hostname	void	proxy,web,server,net,cli		
 snitch	Prettier way to inspect network connections	void	net,sys,cli,monitor		
+snixembed	Proxy StatusNotifierItem systray API to XEmbed API	void	toolkit,sys,gui,daemon		
 snmp_exporter	SNMP Exporter for Prometheus	void	monitor,server,ai,sys,cli		
 snoopy	Log every executed command to syslog	void	sys,daemon,cli		
 snooze	Run a command at a particular time	void	sys,cli,daemon		
@@ -6967,6 +7011,7 @@ sshguard	Protects networked hosts from brute force attacks	void	security,sys,dae
 sshpass	Non-interactive ssh password auth	void	remote,cli,security		
 sshuttle	Transparent proxy server that forwards TCP packets over ssh	void	proxy,net,cli,sys		
 ssl_exporter	Exports Prometheus metrics for SSL certificates	void	server,ai,daemon,net,sys		
+sslh	Applicative Protocol Multiplexer	void	net,sys,cli,security		
 sslscan	Fast SSL/TLS scanner	void	security,net,cli,toolkit		
 ssoma	Some sort of mail archiver	void	mail,archive,cli,sys		
 ssr	Simple Screen Recorder for programs and games	void	record,media,gui,video,cli		
@@ -6993,8 +7038,10 @@ stb	Single-file libraries for C/C++	void	dev,devel,toolkit
 stc	Syncthing CLI Tool	void	sync,cli,sys		
 stcgal	STC MCU ISP flash tool	void	hw,dev,cli		
 stdm	Simple terminal display manager	void	tui,sys,daemon,cli		
+steam	Digital distribution client bootstrap package - Valve's steam client	void	game,gui,media,net,cli		
 steam-udev-rules	Udev rules for gaming peripherals for Steam and SteamVR	void	hw,driver,sys		
 steamguard-cli	Utility for Steam 2FA and for managing trade confirmations	void	security,cli,password		
+steamos-compositor	The SteamOS Compositor	void	wm,desktop,sys,gui		
 stegseek	Worlds fastest steghide cracker	void	security,cli,dev,text		
 stegsnow	Whitespace steganography	void	security,cli,dev,text		
 stella	Multi-platform Atari 2600 VCS Emulator	void	game,vm,gui,video,cli		
@@ -7120,6 +7167,7 @@ syncthing	Open Source Continuous File Synchronization	void	sync,net,daemon
 syncthing-discosrv	Open Source Continuous File Synchronization - discovery server	void	sync,daemon,sys,net		
 syncthing-gtk	GTK based GUI for Syncthing	void	sync,desktop,gui,file,daemon		
 syncthing-relaysrv	Open Source Continuous File Synchronization - relay server	void	sync,daemon,sys,net		
+syncthingtray	Tray application for Syncthing	void	sync,sys,cli,tui		
 syncthingtray-dolphin	Tray application for Syncthing - dolphin integration	void	sync,term,gui,file		
 syncthingtray-plasma	Tray application for Syncthing - KDE plasmoid	void	sync,term,gui,desktop		
 synergy	Share a single mouse and keyboard between multiple computers	void	sys,net,remote,cli,gui		
@@ -7227,6 +7275,7 @@ terraform	Tool for building, changing, and combining infrastructure	void	sys,cli
 terraform-ls	Terraform Language Server	void	lsp,dev,cli,sys		
 terragrunt	Thin wrapper for Terraform that provides extra tools	void	dev,cli,build,sys		
 tessen	Interactive menu to autotype and copy pass and gopass data	void	password,tui,cli,security		
+tesseract	FPS game focused on instagib deathmatch and capture-the-flag gameplay	void	game,gui,media,cli		
 tesseract-ocr	Tesseract Open Source OCR engine	void	ocr,cli,image,dev		
 tesseract-ocr-afr	Tesseract Open Source OCR engine - Afrikaans language data	void	ocr,i18n,text,gui,cli		
 tesseract-ocr-all	Tesseract Open Source OCR engine - all languages data	void	ocr,i18n,text,gui,cli		
@@ -7410,6 +7459,7 @@ textosaurus	Simple cross-platform text editor based on Qt and Scintilla	void	edi
 texworks	TeX editor	void	doc,editor,gui,cli,toolkit		
 tflint	Terraform linter focused on possible errors, best practices, etc	void	dev,text,cli,sys		
 tftp-hpa	Official tftp client and server	void	net,sys,cli,daemon		
+tg_owt	WebRTC library for Telegram-desktop	void	chat,net,dev,toolkit		
 tgt	Linux SCSI target framework	void	sys,daemon,net		
 thc-hydra	Tool to guess/crack valid login/password pairs	void	security,cli,dev		
 the_silver_searcher	Code-searching tool similar to ack, but faster	void	text,cli,file		
@@ -7420,6 +7470,7 @@ thingmenu	Simple graphical menu launcher for X11	void	gui,cli,x11
 thingylaunch	X11 application launcher with tab-completion, history, and bookmarks	void	gui,cli,x11		
 thinkfan	Simple fan control program	void	hw,sys,daemon,cli		
 thinkpad-scripts	Screen rotation, docking, and more for ThinkPad X220 and X230 Tablet	void	sys,dev,cli,shell		
+threejs-sage	Custom build of three.js for sagemath	void	ai,3d,lang,dev,viewer,cli		
 thrift	Apache Thrift compiler	void	dev,lang,cli,build		
 thrift-python3	Apache Thrift compiler - Python3 bindings	void	lang,dev,cli,toolkit		
 thttpd	Tiny/turbo/throttling HTTP server	void	web,server,daemon,sys		
@@ -7662,6 +7713,7 @@ trousers	Trusted Computing Software Stack for the TPM	void	security,crypto,sys,d
 trufflehog	Find, verify, and analyze leaked GitHub credentials	void	security,dev,cli,text		
 trurl	Command line tool for URL parsing and manipulation	void	text,cli,net,sys		
 trx	Realtime audio over IP	void	audio,media,cli,record		
+tryton	Three-tier high-level general purpose application platform	void	server,sys,web,dev,cli		
 ts	Simple unix task spool system	void	sys,daemon,cli		
 tslib-tools	Touchscreen access library - command line tools	void	sys,cli,hw,dev		
 tsocks	Transparent SOCKS proxying library	void	proxy,net,sys,dev		
@@ -7750,6 +7802,7 @@ ufw	Uncomplicated Firewall	void	security,sys,cli,daemon
 ufw-extras	Extra configuration files for Uncomplicated Firewall (ufw)	void	security,sys,cli		
 ugdb	Alternative TUI for gdb	void	dev,tui,cli,editor		
 uget	GTK+ download manager	void	download,gui,file,toolkit		
+uget-integrator	Native messaging script to allow uGet to integrate with a browser	void	ai,dev,web,sys,cli		
 ugrep	Ultra fast grep with interactive query UI	void	text,cli,tui		
 uhttpmock	HTTP web service mocking project for projects which use libsoup	void	web,dev,server,cli		
 uhubctl	USB hub per-port power control	void	hw,sys,cli		
@@ -7760,6 +7813,7 @@ uim-gtk3	Multilingual input method library and environment - GTK3 IM module	void
 uim-qt	Multilingual input method library and environment - Qt5 IM module	void	input,i18n,toolkit,gui		
 uim-qt6	Multilingual input method library and environment - Qt6 IM module	void	input,toolkit,gui,i18n,sys		
 uim-skk	Multilingual input method library and environment - SKK IME	void	input,sys,i18n,cli		
+ulauncher	Linux application launcher with fuzzy search and extensions	void	desktop,tui,gui,sys,cli		
 ulogd	Userspace logging daemon for netfilter/iptables related logging	void	daemon,sys,net,cli		
 umbrello	UML modelling tool and code generator	void	dev,toolkit,gui,vector,cli		
 umoci	Umoci Modifies Open Container Images	void	container,lang,cli,sys,dev		
@@ -7785,12 +7839,14 @@ unittest-cpp	Lightweight unit testing framework for C++	void	dev,build,lang,cli
 uniutils	Programs for manipulating and analyzing Unicode text	void	text,cli,sys,dev		
 unixodbc	Basic ODBC tools	void	db,dev,cli,sys		
 unixodbc-devel	ODBC library for Unix - development files	void	db,devel,dev,sys,net		
+unknown-horizons	2D real time strategy simulation	void	game,cli,gui,sys,media		
 unoconv	Convert between document formats supported by LibreOffice/OpenOffice	void	doc,cli,gui,media		
 unp	Perl script for unpacking a wide variety of archive formats	void	archive,lang,cli,sys		
 unpaper	Post-processing tool for scanned sheets of paper	void	image,viewer,gui,doc		
 unrar	Unarchiver for .rar files (non-free version)	void	archive,cli,sys		
 unshield	Utility extracting CAB archives from InstallShield installers	void	archive,build,cli,sys		
 unzip	List, test and extract compressed files in a ZIP archive	void	archive,cli,file		
+uosc	Feature-rich minimalist proximity-based UI for MPV player	void	viewer,cli,gui,player,media		
 up	Ultimate Plumber - write Linux pipes interactively	void	sys,cli,shell,dev		
 up_rewrite	Rewrite Proxy for UnifiedPush written in Go	void	proxy,server,cli,sys		
 updo	Uptime monitoring CLI tool with alerting and advanced settings	void	sys,cli,monitor,dev		
@@ -7801,6 +7857,7 @@ upterm	Secure Terminal Sharing	void	remote,cli,sys,security
 uptimed	Daemon that records system uptimes	void	daemon,sys,monitor,cli		
 upx	Ultimate Packer for eXecutables	void	build,dev,archive,sys		
 urbanterror	Team tactical shooter based on ioquake	void	game,gui,compat		
+urbanterror-data	Urbanterror data files	void	game,file,sys		
 urh	Universal Radio Hacker: investigate unknown wireless protocols	void	hw,dev,cli,sys		
 urlscan	View/select the URLs in an email message or file	void	text,cli,net,dev		
 urlview	Extract URLs from a text file and allow the user to select via a menu	void	text,cli,tui,file		
@@ -7892,7 +7949,9 @@ video-compare	Split screen video comparison tool using FFmpeg and SDL2	void	vide
 viewnior	Elegant Image Viewer	void	image,viewer,gui,cli		
 viewres	Graphical class browser for Xt	void	sys,x11,viewer,gui,cli		
 vifm	File manager with curses interface and Vim-like environment	void	file,tui,cli,editor,sys		
+viking	Open/source GPS data editor and analyzer	void	science,cli,viewer,file,sys		
 vile	Text editor which is extremely compatible with vi like emacs	void	editor,cli,tui,dev		
+vilistextum	Fault-tolerant HTML to text converter	void	text,cli,sys,dev		
 vim	Vim editor (vi clone)	void	editor,tui,cli,dev		
 vim-colorschemes	Vim colorschemes	void	theme,editor		
 vim-gnupg	Plugin for transparent editing of gpg encrypted files	void	crypto,editor,dev		
@@ -7902,6 +7961,7 @@ vimiv	Image viewer with vim-like keybindings	void	image,viewer,cli,tui
 vimpager	Pager using vim and less.vim	void	tui,viewer,cli,editor		
 vimpc	Ncurses based mpd client with vi like key bindings	void	tui,player,media,cli,editor		
 vinagre	VNC client for the GNOME desktop	void	remote,viewer,gui,net,desktop		
+vinegar	Run Roblox Studio on Linux	void	compat,gui,game,cli		
 vino	VNC server for the GNOME desktop	void	remote,daemon,sys,net,desktop		
 vips	Fast image processing with low memory needs	void	image,toolkit,cli,sys		
 virt-manager	User interface for managing virtual machines	void	vm,gui,sys,daemon,desktop		
@@ -7939,6 +7999,7 @@ vmware-horizon-client	VMware Horizon virtual desktop client	void	remote,compat,g
 vmware-horizon-client-smartcard	VMware Horizon virtual desktop client - pkcs11 support	void	remote,compat,gui,security		
 vndr	Stupid vendoring tool	void	dev,cli,build		
 vnstat	Terminal based network traffic monitor	void	sys,cli,monitor,net,tui		
+void-artwork	Void Linux artwork	void	theme,icon,desktop,sys		
 void-docs-browse	Documentation for Void Linux - browsing utilities	void	viewer,cli,text,doc		
 void-force-stage	force the repository into staging mode	void	pkg,sys,cli		
 void-force-stage-unstage	force the repository into staging mode	void	pkg,sys,cli		
@@ -8035,6 +8096,7 @@ webhook	Lightweight incoming webhook server to run shell commands	void	server,cl
 webp-pixbuf-loader	WebP Image format loader for GdkPixbuf	void	image,toolkit,driver		
 websocat	Netcat, curl and socat for WebSockets	void	net,cli,sys,shell		
 websocketd	Turn any program that uses STDIN/STDOUT into a WebSocket server	void	server,cli,net,sys		
+websocketpp	C++/Boost Asio based websocket client/server library	void	dev,lang,build,net		
 wee-slack	WeeChat plugin for Slack.com	void	chat,cli,remote,sys		
 weechat	Fast, light and extensible IRC client	void	chat,cli,net,tui		
 weechat-aspell	Fast, light and extensible IRC client - aspell/enchant plugin	void	chat,cli,text,sys		
@@ -8138,7 +8200,9 @@ wordgrinder	Terminal-based word processor	void	doc,tui,editor,cli
 wordgrinder-x11	Terminal-based word processor - x11 frontend	void	doc,tui,cli,gui,editor		
 words-de	German dictionary word list	void	i18n,text,viewer,cli		
 words-en	English dictionary word list	void	text,i18n,viewer		
+words-mnemonic	Word list from the Mnemonic encoder project	void	text,cli,sys		
 words-ru	Russian dictionary word list	void	i18n,text,viewer,cli		
+words-web2	Webster's Second International word list (FreeBSD version)	void	text,viewer,cli		
 wordwarvi	Word War vi is a side-scrolling shoot 'em up '80s style arcade game	void	game,gui,cli		
 workrave	Program that assists in the recovery and prevention of RSI	void	sys,gui,cli		
 wpa-cute	Graphical wpa_supplicant front end	void	net,gui,sys		
@@ -8155,6 +8219,7 @@ writerperfect	Tools for exporting various file formats to ODF or EPUB	void	doc,o
 wrk	Modern HTTP benchmarking tool	void	net,cli,web		
 wsdd-native	WS-Discovery daemon to make Linux visible in Windows Network view	void	sys,daemon,net		
 wsjtx	Weak-signal Amateur Radio communication program	void	hw,cli,net		
+wsl-base	Base files for integration with Windows Subsystem for Linux	void	sys,compat,cli,dev		
 wslu	Collection of utilities for Windows 10 Linux Subsystems	void	sys,cli,compat		
 wstunnel	Tunnel traffic over websocket protocol	void	net,cli,sys,dev		
 wt	Wt, C++ Web Toolkit	void	web,toolkit,dev,cli,gui		
@@ -8190,6 +8255,7 @@ xapp-symbolic-icons	Set of symbolic icons for GTK applications	void	icon,theme,t
 xar	Archiver for the eXtensible ARchiver format	void	archive,file,cli		
 xarcan	Patched Xserver that bridges connections to Arcan	void	wm,x11,sys,driver		
 xarchiver	Lightweight desktop independent archive manager	void	file,gui,archive,cli		
+xastir	X Amateur Station Tracking and Information Reporting	void	sys,cli,net,daemon,file		
 xauth	X authentication utility	void	x11,sys,security		
 xautolock	Autolock utility for X	void	sys,gui,security,x11		
 xbacklight	Adjust backlight brightness using RandR extension	void	hw,sys,cli,driver		
@@ -8479,6 +8545,7 @@ xst	St fork with support for xresources	void	sys,toolkit,cli
 xstarter	Application launcher for Linux	void	desktop,gui,cli,toolkit		
 xstow	Replacement of GNU Stow written in C++	void	sys,file,cli		
 xsv	Fast CSV toolkit written in Rust	void	text,lang,cli		
+xteddy	Your virtual comfort when things get rough	void	gui,chat,cli,note		
 xterm	X Terminal Emulator	void	term,x11,cli		
 xtermcontrol	Enables dynamic control of xterm properties	void	x11,sys,cli		
 xtitle	Outputs X window titles	void	x11,cli,sys		
@@ -8630,6 +8697,7 @@ znc-perl	Advanced IRC Bouncer - perl plugin	void	chat,lang,daemon,sys,cli
 znc-python3	Advanced IRC Bouncer - python3 plugin	void	chat,lang,daemon,sys,cli		
 znc-tcl	Advanced IRC Bouncer - tcl plugin	void	chat,lang,daemon,sys,cli		
 zola	Fast opinionated static site generator	void	web,build,cli,doc		
+zoom	Video Conferencing and Web Conferencing Service	void	video,audio,gui,chat,cli		
 zopfli	Very good, but slow, deflate or zlib compression	void	archive,build,cli		
 zoxide	Faster way to navigate your filesystem	void	file,cli,shell,tui		
 zpaq	Incremental Journaling Backup Utility and Archiver	void	backup,archive,cli,sys		

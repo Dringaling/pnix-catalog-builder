@@ -10,17 +10,19 @@ import time
 import httpx
 
 from common import (
-    CACHE_DIR,
-    DB_03_AUTO_TAGGED,
-    DB_04_AI_TAGGED,
+    DEFAULT_CATALOG,
+    DEFAULT_DISTRO,
     ROOT_DIR,
+    SEARX_CACHE_FILE,
     clone_db,
     connect_db,
     load_toml,
+    resolve_catalog_paths,
 )
 
-AI_CACHE_FILE = CACHE_DIR / "ai_tags.jsonl"
-SEARX_CACHE_FILE = CACHE_DIR / "searx_cache.jsonl"
+DB_03_AUTO_TAGGED = resolve_catalog_paths().db_03_auto_tagged
+DB_04_AI_TAGGED = resolve_catalog_paths().db_04_ai_tagged
+AI_CACHE_FILE = resolve_catalog_paths().ai_cache_file
 
 
 def load_env_file(path: Path) -> None:
@@ -103,6 +105,7 @@ def hydrate_from_jsonl(conn) -> None:
                         "ai_status": item["ai_status"],
                         "ai_model": item.get("ai_model", ""),
                         "pkg": item["pkg"],
+                        "repo_id": item.get("repo_id", ""),
                         "desc_hash": item["desc_hash"],
                     }
                 )
@@ -126,12 +129,15 @@ def hydrate_from_jsonl(conn) -> None:
                         END,
                         ai_status = :ai_status,
                         ai_model = :ai_model
-                    WHERE pkg = :pkg AND desc_hash = :desc_hash AND route IN ('ai', 'auto')
+                    WHERE pkg = :pkg
+                      AND (:repo_id = '' OR repo_id = :repo_id)
+                      AND desc_hash = :desc_hash
+                      AND route IN ('ai', 'auto')
                     """,
                     rows,
                 )
                 restored = cur.rowcount
-        print(f"Hydrate AI cache: khớp {restored} gói từ {AI_CACHE_FILE.name}")
+        print(f"Hydrate AI cache: khớp {restored} gói từ {AI_CACHE_FILE.relative_to(ROOT_DIR)}")
 
     if SEARX_CACHE_FILE.exists():
         s_rows = []
@@ -162,23 +168,26 @@ def hydrate_from_jsonl(conn) -> None:
 
 
 def dump_to_jsonl(conn) -> None:
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    AI_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SEARX_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
 
     ai_rows = conn.execute(
         """
-        SELECT pkg, desc_hash, ai_status, tags, ai_model
+        SELECT pkg, repo_id, desc_hash, ai_status, tags, ai_model
         FROM packages
         WHERE route IN ('ai', 'auto') AND ai_status IN ('done', 'ai_dropped', 'need_search')
-        ORDER BY pkg
+        ORDER BY pkg, repo_id
         """
     ).fetchall()
 
-    with AI_CACHE_FILE.open("w", encoding="utf-8") as f:
+    tmp_ai = AI_CACHE_FILE.with_suffix(".jsonl.tmp")
+    with tmp_ai.open("w", encoding="utf-8", newline="\n") as f:
         for r in ai_rows:
             f.write(
                 json.dumps(
                     {
                         "pkg": r["pkg"],
+                        "repo_id": r["repo_id"],
                         "desc_hash": r["desc_hash"],
                         "ai_status": r["ai_status"],
                         "tags": r["tags"],
@@ -188,29 +197,41 @@ def dump_to_jsonl(conn) -> None:
                 )
                 + "\n"
             )
+    tmp_ai.replace(AI_CACHE_FILE)
 
-    searx_rows = conn.execute(
+    # Merge searx_cache của DB hiện tại vào file searx_cache.jsonl dùng chung toàn cục
+    merged_searx: dict[str, dict] = {}
+    if SEARX_CACHE_FILE.exists():
+        with SEARX_CACHE_FILE.open("r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                item = json.loads(line)
+                merged_searx[item["pkg"]] = item
+
+    db_searx_rows = conn.execute(
         "SELECT pkg, query, snippets, fetched_at FROM searx_cache ORDER BY pkg"
     ).fetchall()
+    for r in db_searx_rows:
+        merged_searx[r["pkg"]] = {
+            "pkg": r["pkg"],
+            "query": r["query"],
+            "snippets": r["snippets"],
+            "fetched_at": r["fetched_at"],
+        }
 
-    with SEARX_CACHE_FILE.open("w", encoding="utf-8") as f:
-        for r in searx_rows:
-            f.write(
-                json.dumps(
-                    {
-                        "pkg": r["pkg"],
-                        "query": r["query"],
-                        "snippets": r["snippets"],
-                        "fetched_at": r["fetched_at"],
-                    },
-                    ensure_ascii=False,
-                )
-                + "\n"
-            )
+    tmp_searx = SEARX_CACHE_FILE.with_suffix(".jsonl.tmp")
+    with tmp_searx.open("w", encoding="utf-8", newline="\n") as f:
+        for pkg in sorted(merged_searx):
+            f.write(json.dumps(merged_searx[pkg], ensure_ascii=False) + "\n")
+    tmp_searx.replace(SEARX_CACHE_FILE)
 
+    rel_ai = AI_CACHE_FILE.relative_to(ROOT_DIR) if AI_CACHE_FILE.is_relative_to(ROOT_DIR) else AI_CACHE_FILE
+    rel_searx = SEARX_CACHE_FILE.relative_to(ROOT_DIR) if SEARX_CACHE_FILE.is_relative_to(ROOT_DIR) else SEARX_CACHE_FILE
     print(
-        f"Đã dump cache: {len(ai_rows)} gói AI -> {AI_CACHE_FILE.name}, "
-        f"{len(searx_rows)} searx -> {SEARX_CACHE_FILE.name}"
+        f"Đã dump cache: {len(ai_rows)} gói AI -> {rel_ai}, "
+        f"{len(merged_searx)} searx (merged) -> {rel_searx}"
     )
 
 
@@ -272,18 +293,21 @@ def ensure_model_loaded(
     return r.json().get("instance_id") or model
 
 
-def build_json_schema(valid_tags: list[str], allow_search: bool) -> dict:
+def build_json_schema(valid_tags: list[str], allow_search: bool, allow_drop: bool = True) -> dict:
     item_props: dict = {
         "pkg": {"type": "string"},
+        "repo_id": {"type": "string"},
         "tags": {
             "type": "array",
             "items": {"type": "string", "enum": valid_tags},
-            "minItems": 0,
+            "minItems": 0 if (allow_drop or allow_search) else 1,
             "maxItems": 10,
         },
-        "drop": {"type": "boolean"},
     }
-    required = ["pkg", "tags", "drop"]
+    required = ["pkg", "repo_id", "tags"]
+    if allow_drop:
+        item_props["drop"] = {"type": "boolean"}
+        required.append("drop")
     if allow_search:
         item_props["need_search"] = {"type": "boolean"}
         required.append("need_search")
@@ -310,69 +334,83 @@ def build_json_schema(valid_tags: list[str], allow_search: bool) -> dict:
     }
 
 
-def build_system_prompt(taxonomy_tags: dict[str, str], allow_search: bool) -> str:
+def build_system_prompt(taxonomy_tags: dict[str, str], allow_search: bool, allow_drop: bool = True) -> str:
     tag_lines = "\n".join(f"- {k}: {v}" for k, v in taxonomy_tags.items())
     extra_rule = (
         "- Set `need_search: true` ONLY if the package name and description are too vague/ambiguous to classify (set `tags: []`).\n"
         if allow_search
-        else "- Web search snippets are provided. Decide the final ordered `tags` or `drop` now.\n"
+        else "- Web search snippets are provided. Decide the final ordered `tags` now.\n"
     )
+    if allow_drop:
+        drop_rule = (
+            "- For every kept package (`drop: false`), assign ALL genuinely relevant tags (typically 3 to 8 tags; up to 10 for multi-purpose suites, fewer for single-purpose tools). Do NOT pad with weakly related tags.\n"
+            "- Set `drop: true` (and `tags: []`) ONLY for internal runtime libraries, low-level dependencies, or obsolete stubs users never install manually.\n"
+        )
+        ex_suffix = ", drop: false"
+    else:
+        drop_rule = (
+            "- KEEP every package (NEVER drop). Assign ALL genuinely relevant tags (typically 2 to 8 tags; at least 1 tag when `need_search` is false or omitted). Do NOT pad with weakly related tags.\n"
+        )
+        ex_suffix = ""
     return (
-        "You classify Void Linux packages for a ranked tag-based search engine.\n"
+        "You classify Linux packages for a ranked tag-based search engine.\n"
         "Allowed tags (use ONLY exact keys from this list, NEVER repeat a tag within the same package):\n"
         f"{tag_lines}\n\n"
         "Tagging & Priority Ordering Rules:\n"
-        "- Return one item per input package with the exact `pkg` name.\n"
-        "- For every kept package (`drop: false`), assign ALL genuinely relevant tags (typically 3 to 8 tags; up to 10 for multi-purpose suites, fewer for single-purpose tools). Do NOT pad with weakly related tags.\n"
+        "- Return one item per input package echoing the EXACT `pkg` and `repo_id` from input.\n"
+        f"{drop_rule}"
         "- STRICT ORDERING (most important first, least important last) — search ranking depends on tag position:\n"
         "  1. Positions 1-2 (Core identity): the most specific tag(s) describing what the package primarily IS.\n"
         "  2. Positions 3-4 (Broader domain & interface/role): parent category and how it is used (e.g. `cli`, `tui`, `gui`, `daemon`, `viewer`, `player`).\n"
         "  3. Positions 5+ (Secondary capabilities): additional features, supported formats, or related workflows.\n"
-        "- Set `drop: true` (and `tags: []`) ONLY for internal runtime libraries, low-level dependencies, "
-        "or obsolete stubs users never install manually.\n"
         "- Keep all CLI tools, GUI/TUI apps, shells, compilers, drivers, codecs, daemons, and dev utilities.\n"
         f"{extra_rule}\n"
         "Examples (note the strict primary -> secondary ordering):\n"
-        '- git ("Git Tree History Storage Tool") -> tags: ["vcs", "dev", "cli", "sync", "net"], drop: false\n'
-        '- bash ("GNU Bourne Again Shell") -> tags: ["shell", "cli", "sys", "dev"], drop: false\n'
-        '- ffmpeg6 ("Decoding, encoding and streaming software") -> tags: ["video", "audio", "media", "codec", "cli", "record", "image"], drop: false\n'
-        '- mpv ("Video player based on MPlayer/mplayer2") -> tags: ["video", "player", "media", "gui", "audio", "cli"], drop: false\n'
-        '- ca-certificates ("Common CA certificates for SSL/TLS") -> tags: ["crypto", "security", "net", "sys"], drop: false\n'
+        f'- git ("Git Tree History Storage Tool") -> tags: ["vcs", "dev", "cli", "sync", "net"]{ex_suffix}\n'
+        f'- bash ("GNU Bourne Again Shell") -> tags: ["shell", "cli", "sys", "dev"]{ex_suffix}\n'
+        f'- ffmpeg6 ("Decoding, encoding and streaming software") -> tags: ["video", "audio", "media", "codec", "cli", "record", "image"]{ex_suffix}\n'
+        f'- mpv ("Video player based on MPlayer/mplayer2") -> tags: ["video", "player", "media", "gui", "audio", "cli"]{ex_suffix}\n'
+        f'- ca-certificates ("Common CA certificates for SSL/TLS") -> tags: ["crypto", "security", "net", "sys"]{ex_suffix}\n'
         "Output strict JSON matching the schema."
     )
 
-def build_auto_review_prompt(taxonomy_tags: dict[str, str], allow_search: bool) -> str:
+
+def build_auto_review_prompt(taxonomy_tags: dict[str, str], allow_search: bool, allow_drop: bool = True) -> str:
     tag_lines = "\n".join(f"- {k}: {v}" for k, v in taxonomy_tags.items())
     extra_rule = (
         "- Set `need_search: true` ONLY if the package is too vague to judge (keep `tags: []`).\n"
         if allow_search
-        else "- Web search snippets are provided. Decide the final ordered `tags` or `drop` now.\n"
+        else "- Web search snippets are provided. Decide the final ordered `tags` now.\n"
+    )
+    drop_rule = (
+        "- Set `drop: true` (and `tags: []`) ONLY when the package is genuinely low-value for manual installation: "
+        "e.g. `*-devel` headers for obscure/internal low-level libraries (like X11 proto/internal glue), "
+        "obsolete/transitional stubs, or internal sub-packages.\n"
+        if allow_drop
+        else "- KEEP every package (NEVER drop). Always return at least 1 relevant tag.\n"
     )
     return (
-        "You review and enrich Void Linux packages that already received heuristic `seed_tags`.\n"
+        "You review and enrich Linux packages that already received heuristic `seed_tags`.\n"
         "Allowed tags (use ONLY exact keys from this list, NEVER repeat a tag):\n"
         f"{tag_lines}\n\n"
         "Review & Enrichment Rules:\n"
-        "- Return one item per input package with the exact `pkg` name.\n"
-        "- `seed_tags` are verified baseline hints from naming rules. For kept packages (`drop: false`), "
+        "- Return one item per input package echoing the EXACT `pkg` and `repo_id` from input.\n"
+        "- `seed_tags` are verified baseline hints from naming rules. For kept packages, "
         "KEEP all accurate `seed_tags` (especially `devel`, `i18n`, `font`, `theme`, `ocr`), "
         "ADD missing domain/interface/role tags (typically 3 to 8 tags total), and REORDER from most important to least important:\n"
         "  1. Positions 1-2: Core identity / domain (what the package is about).\n"
         "  2. Positions 3-4: Parent category, interface/role, or `devel`/`i18n` qualifier.\n"
         "  3. Positions 5+: Secondary capabilities or related workflows.\n"
-        "- Set `drop: true` (and `tags: []`) ONLY when the package is genuinely low-value for manual installation: "
-        "e.g. `*-devel` headers for obscure/internal low-level libraries (like X11 proto/internal glue), "
-        "obsolete/transitional stubs, or internal sub-packages.\n"
-        "- KEEP (`drop: false`) `*-devel` headers for major frameworks/libs developers actively build against "
-        "- NEVER add `vi` unless `vi` is already in `seed_tags` OR the package name/description explicitly mentions Vietnamese (e.g., `vi`, `viet`, `vietnamese`, `telex`, `vni`, `unikey`, `bamboo`). Non-English scripts like Arabic, Hebrew, CJK, or Cyrillic use `i18n`, NOT `vi`."
+        f"{drop_rule}"
+        "- KEEP `*-devel` headers for major frameworks/libs developers actively build against "
         "(e.g. openssl, sqlite, gtk, qt, sdl, curl, python, llvm), plus all user-facing fonts, themes, drivers, VM tools, editors, and app/OCR language packs.\n"
+        "- NEVER add `vi` unless `vi` is already in `seed_tags` OR the package name/description explicitly mentions Vietnamese (e.g., `vi`, `viet`, `vietnamese`, `telex`, `vni`, `unikey`, `bamboo`). Non-English scripts like Arabic, Hebrew, CJK, or Cyrillic use `i18n`, NOT `vi`.\n"
         f"{extra_rule}\n"
         "Examples:\n"
-        '- gtk+3-devel (seed_tags: ["dev", "devel"]) -> tags: ["toolkit", "devel", "dev", "gui", "desktop"], drop: false\n'
-        '- openssl-devel (seed_tags: ["dev", "devel"]) -> tags: ["crypto", "security", "devel", "dev", "net"], drop: false\n'
-        '- libXau-devel (seed_tags: ["dev", "devel"], "Authorization Protocol for X - development files") -> tags: [], drop: true\n'
-        '- libreoffice-i18n-vi (seed_tags: ["i18n", "vi", "office"]) -> tags: ["office", "i18n", "vi", "doc", "gui"], drop: false\n'
-        '- amiri-font (seed_tags: ["font"]) -> tags: ["font", "i18n", "text", "gui"], drop: false\n'
+        '- gtk+3-devel (seed_tags: ["dev", "devel"]) -> tags: ["toolkit", "devel", "dev", "gui", "desktop"]\n'
+        '- openssl-devel (seed_tags: ["dev", "devel"]) -> tags: ["crypto", "security", "devel", "dev", "net"]\n'
+        '- libreoffice-i18n-vi (seed_tags: ["i18n", "vi", "office"]) -> tags: ["office", "i18n", "vi", "doc", "gui"]\n'
+        '- amiri-font (seed_tags: ["font"]) -> tags: ["font", "i18n", "text", "gui"]\n'
         "Output strict JSON matching the schema."
     )
 
@@ -489,12 +527,15 @@ def query_searx_api(
     query: str,
     limit: int,
     language: str,
+    engines: str = "",
 ) -> tuple[str | None, list]:
     params = {
         "q": query,
         "format": "json",
         "language": language,
     }
+    if engines:
+        params["engines"] = engines
     resp = searx_client.get(f"{searx_url}/search", params=params, timeout=20.0)
     resp.raise_for_status()
     data = resp.json()
@@ -511,12 +552,13 @@ def run_searx_search(
     pkg: str,
     limit: int,
     language: str,
+    engines: str = "",
 ) -> tuple[str, str | None]:
     queries = (f"{pkg} linux package", f"{pkg} software")
     for idx, query in enumerate(queries):
         try:
             snippets, unresponsive = query_searx_api(
-                searx_client, searx_url, query, limit, language
+                searx_client, searx_url, query, limit, language, engines=engines
             )
         except httpx.ConnectError:
             # Ném thẳng ra ngoài để dừng ngay Pha B nếu dịch vụ SearXNG chưa bật
@@ -546,13 +588,16 @@ def get_or_fetch_snippets(
     limit: int,
     language: str,
     delay: float,
+    engines: str = "",
 ) -> tuple[str | None, bool]:
     """Trả về (snippets, from_cache)."""
     row = conn.execute("SELECT snippets FROM searx_cache WHERE pkg = ?", (pkg,)).fetchone()
     if row is not None and row["snippets"].strip():
         return row["snippets"], True
 
-    query, snippets = run_searx_search(searx_client, searx_url, pkg, limit, language)
+    query, snippets = run_searx_search(
+        searx_client, searx_url, pkg, limit, language, engines=engines
+    )
     if delay > 0:
         time.sleep(delay)
 
@@ -571,27 +616,46 @@ def get_or_fetch_snippets(
 def apply_batch_results(
     conn,
     results: list[dict],
-    sent_pkgs: set[str],
+    sent_keys: set[tuple[str, str]],
     valid_tags_set: set[str],
     model: str,
     allow_search: bool,
+    allow_drop: bool = True,
 ) -> dict[str, int]:
     stats = {"done": 0, "dropped": 0, "need_search": 0, "invalid": 0}
     updates = []
 
     for item in results:
         pkg = item.get("pkg", "")
-        if pkg not in sent_pkgs:
+        repo_id = item.get("repo_id", "")
+        key = (pkg, repo_id)
+        if key not in sent_keys:
             stats["invalid"] += 1
             continue
 
         if allow_search and item.get("need_search"):
-            updates.append({"tags": "", "ai_status": "need_search", "ai_model": model, "pkg": pkg})
+            updates.append(
+                {
+                    "tags": "",
+                    "ai_status": "need_search",
+                    "ai_model": model,
+                    "pkg": pkg,
+                    "repo_id": repo_id,
+                }
+            )
             stats["need_search"] += 1
             continue
 
-        if item.get("drop"):
-            updates.append({"tags": "", "ai_status": "ai_dropped", "ai_model": model, "pkg": pkg})
+        if allow_drop and item.get("drop"):
+            updates.append(
+                {
+                    "tags": "",
+                    "ai_status": "ai_dropped",
+                    "ai_model": model,
+                    "pkg": pkg,
+                    "repo_id": repo_id,
+                }
+            )
             stats["dropped"] += 1
             continue
 
@@ -602,12 +666,17 @@ def apply_batch_results(
                 seen.add(t)
                 clean_tags.append(t)
 
+        if not allow_drop and not clean_tags:
+            stats["invalid"] += 1
+            continue
+
         updates.append(
             {
                 "tags": ",".join(clean_tags[:10]),
                 "ai_status": "done",
                 "ai_model": model,
                 "pkg": pkg,
+                "repo_id": repo_id,
             }
         )
         stats["done"] += 1
@@ -630,7 +699,7 @@ def apply_batch_results(
                 END,
                 ai_status = :ai_status,
                 ai_model = :ai_model
-            WHERE pkg = :pkg
+            WHERE pkg = :pkg AND repo_id = :repo_id
             """,
             updates,
         )
@@ -651,13 +720,14 @@ def run_batches_parallel(
     allow_search: bool,
     label: str,
     reasoning_effort: str = "",
+    allow_drop: bool = True,
 ) -> None:
     total_batches = len(batches)
     if total_batches == 0:
         return
 
     batch_iter = iter(enumerate(batches, start=1))
-    in_flight: dict[Future, tuple[int, set[str], int]] = {}
+    in_flight: dict[Future, tuple[int, set[tuple[str, str]], int]] = {}
 
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
         try:
@@ -668,24 +738,32 @@ def run_batches_parallel(
                     call_lmstudio_batch,
                     client, base_url, model, sys_prompt, schema, payload, timeout, reasoning_effort,
                 )
-                in_flight[fut] = (idx, {p["pkg"] for p in payload}, len(payload))
+                in_flight[fut] = (idx, {(p["pkg"], p["repo_id"]) for p in payload}, len(payload))
 
             while in_flight:
                 done_futs, _ = wait(in_flight.keys(), return_when=FIRST_COMPLETED)
                 for fut in done_futs:
-                    idx, sent_pkgs, n_pkgs = in_flight.pop(fut)
+                    idx, sent_keys, n_pkgs = in_flight.pop(fut)
                     try:
                         results, dt = fut.result()
                         st = apply_batch_results(
-                            conn, results, sent_pkgs, valid_tags_set, model, allow_search=allow_search
+                            conn,
+                            results,
+                            sent_keys,
+                            valid_tags_set,
+                            model,
+                            allow_search=allow_search,
+                            allow_drop=allow_drop,
                         )
                         extra = f" search={st['need_search']}" if allow_search else ""
+                        invalid_s = f" invalid={st['invalid']}" if st["invalid"] else ""
                         print(
                             f"  [{label} {idx}/{total_batches}] ({n_pkgs} gói, {dt:.1f}s): "
-                            f"done={st['done']} drop={st['dropped']}{extra}"
+                            f"done={st['done']} drop={st['dropped']}{extra}{invalid_s}",
+                            flush=True,
                         )
                     except Exception as exc:
-                        print(f"  [Lỗi {label} {idx}/{total_batches}] {exc}", file=sys.stderr)
+                        print(f"  [Lỗi {label} {idx}/{total_batches}] {exc}", file=sys.stderr, flush=True)
 
                     # Đẩy ngay batch kế tiếp để giữ đủ `concurrency` slot luôn bận
                     nxt = next(batch_iter, None)
@@ -695,7 +773,7 @@ def run_batches_parallel(
                             call_lmstudio_batch,
                             client, base_url, model, sys_prompt, schema, n_payload, timeout, reasoning_effort,
                         )
-                        in_flight[n_fut] = (n_idx, {p["pkg"] for p in n_payload}, len(n_payload))
+                        in_flight[n_fut] = (n_idx, {(p["pkg"], p["repo_id"]) for p in n_payload}, len(n_payload))
         except KeyboardInterrupt:
             print("\nĐang hủy các batch chờ và lưu kết quả đã hoàn thành...")
             for fut in in_flight:
@@ -718,7 +796,41 @@ def main() -> None:
         default="ai",
         help="Phạm vi chạy: ai (mặc định), auto (lọc & bổ sung gói auto-tag), hoặc all",
     )
+    parser.add_argument(
+        "--distro",
+        default=DEFAULT_DISTRO,
+        help=f"Tên distro (mặc định: {DEFAULT_DISTRO})",
+    )
+    parser.add_argument(
+        "--catalog",
+        default=DEFAULT_CATALOG,
+        help=f"Tên catalog cần xử lý (mặc định: {DEFAULT_CATALOG} -> build/<distro>/<catalog>/)",
+    )
+    parser.add_argument(
+        "--no-drop",
+        action="store_true",
+        help="Không cho AI drop gói (ép gắn tối thiểu 1 tag cho mọi gói, hợp cho void-community)",
+    )
+    parser.add_argument(
+        "--searx-delay",
+        type=float,
+        default=0.0,
+        help="Ghi đè SEARX_DELAY (giây) giữa các lượt tìm kiếm SearXNG",
+    )
+    parser.add_argument(
+        "--searx-engines",
+        default="",
+        help="Ghi đè SEARX_ENGINES (danh sách engine cách nhau bởi dấu phẩy)",
+    )
     args = parser.parse_args()
+
+    global DB_03_AUTO_TAGGED, DB_04_AI_TAGGED, AI_CACHE_FILE, SEARX_CACHE_FILE
+    paths = resolve_catalog_paths(args.distro, args.catalog)
+    DB_03_AUTO_TAGGED = paths.db_03_auto_tagged
+    DB_04_AI_TAGGED = paths.db_04_ai_tagged
+    AI_CACHE_FILE = paths.ai_cache_file
+    SEARX_CACHE_FILE = paths.searx_cache_file
+    allow_drop = not args.no_drop
 
     load_env_file(Path(args.env))
 
@@ -735,7 +847,8 @@ def main() -> None:
     searx_url = os.environ.get("SEARX_URL", "http://localhost:8888").rstrip("/")
     searx_lang = os.environ.get("SEARX_LANGUAGE", "en")
     searx_limit = int(os.environ.get("SEARX_LIMIT", "3"))
-    searx_delay = float(os.environ.get("SEARX_DELAY", "0.8"))
+    searx_delay = args.searx_delay if args.searx_delay > 0 else float(os.environ.get("SEARX_DELAY", "0.8"))
+    searx_engines = (args.searx_engines or os.environ.get("SEARX_ENGINES", "")).strip()
     scopes = ["ai", "auto"] if args.scope == "all" else [args.scope]
 
     if not base_url or not model:
@@ -761,10 +874,10 @@ def main() -> None:
             if not args.only_search:
                 for scope in scopes:
                     sql = """
-                        SELECT pkg, short_desc, homepage, build_style, tags
+                        SELECT pkg, repo_id, short_desc, homepage, build_style, tags
                         FROM packages
                         WHERE route = ? AND ai_status = 'pending'
-                        ORDER BY is_subpkg ASC, depends_ref_count DESC, pkg ASC
+                        ORDER BY is_subpkg ASC, depends_ref_count DESC, pkg ASC, repo_id ASC
                     """
                     params: list = [scope]
                     if args.limit > 0:
@@ -778,7 +891,7 @@ def main() -> None:
 
                     print(
                         f"\n[Pha A - {scope}] Cần xử lý {len(pending)} gói "
-                        f"(batch={batch_size}, concurrency={concurrency}, model={model})"
+                        f"(batch={batch_size}, concurrency={concurrency}, model={model}, allow_drop={allow_drop})"
                     )
 
                     batches_a = []
@@ -787,6 +900,7 @@ def main() -> None:
                         for r in pending[i : i + batch_size]:
                             entry = {
                                 "pkg": r["pkg"],
+                                "repo_id": r["repo_id"],
                                 "desc": r["short_desc"],
                                 "homepage": r["homepage"],
                                 "build_style": r["build_style"],
@@ -809,24 +923,25 @@ def main() -> None:
                         batches=batches_a,
                         base_url=base_url,
                         model=model,
-                        sys_prompt=prompt_fn(taxonomy, allow_search=True),
-                        schema=build_json_schema(valid_tags, allow_search=True),
+                        sys_prompt=prompt_fn(taxonomy, allow_search=True, allow_drop=allow_drop),
+                        schema=build_json_schema(valid_tags, allow_search=True, allow_drop=allow_drop),
                         valid_tags_set=valid_tags_set,
                         timeout=timeout,
                         concurrency=concurrency,
                         allow_search=True,
                         label=f"Batch-{scope}",
                         reasoning_effort=reasoning_effort,
+                        allow_drop=allow_drop,
                     )
 
             # --- PHA B: Chạy searx-search nội bộ rồi gửi LM Studio song song ---
             if not args.skip_search:
                 for scope in scopes:
                     sql_b = """
-                        SELECT pkg, short_desc, homepage, tags
+                        SELECT pkg, repo_id, short_desc, homepage, tags
                         FROM packages
                         WHERE route = ? AND ai_status = 'need_search'
-                        ORDER BY pkg ASC
+                        ORDER BY pkg ASC, repo_id ASC
                     """
                     params_b: list = [scope]
                     if args.limit > 0:
@@ -856,6 +971,7 @@ def main() -> None:
                                     searx_limit,
                                     searx_lang,
                                     searx_delay,
+                                    engines=searx_engines,
                                 )
                             except httpx.ConnectError:
                                 print(
@@ -884,6 +1000,7 @@ def main() -> None:
                             )
                             entry: dict = {
                                 "pkg": r["pkg"],
+                                "repo_id": r["repo_id"],
                                 "desc": r["short_desc"],
                                 "homepage": r["homepage"],
                                 "web_snippets": snippets,
@@ -912,13 +1029,15 @@ def main() -> None:
                         batches=batches_b,
                         base_url=base_url,
                         model=model,
-                        sys_prompt=prompt_fn(taxonomy, allow_search=False),
-                        schema=build_json_schema(valid_tags, allow_search=False),
+                        sys_prompt=prompt_fn(taxonomy, allow_search=False, allow_drop=allow_drop),
+                        schema=build_json_schema(valid_tags, allow_search=False, allow_drop=allow_drop),
                         valid_tags_set=valid_tags_set,
                         timeout=timeout,
                         concurrency=concurrency,
                         allow_search=False,
                         label=f"Search-{scope}",
+                        reasoning_effort=reasoning_effort,
+                        allow_drop=allow_drop,
                     )
     except KeyboardInterrupt:
         print("Đã dừng an toàn bằng Ctrl+C.")

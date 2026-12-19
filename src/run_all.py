@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chạy tuần tự toàn bộ 5 bước của pnix-catalog-builder."""
+"""Chạy tuần tự các bước của pnix-catalog-builder theo --distro và --catalog."""
 
 from __future__ import annotations
 
@@ -10,19 +10,23 @@ import subprocess
 import sys
 import time
 
+from common import DEFAULT_CATALOG, DEFAULT_DISTRO, resolve_catalog_paths
+
 ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = Path(__file__).resolve().parent
 
 STEP_TITLES: dict[int, str] = {
-    1: "Bước 01: Trích xuất metadata từ void-packages",
+    1: "Bước 01: Trích xuất metadata nguồn",
     2: "Bước 02: Lọc bỏ gói thư viện / phụ thuộc ngầm",
     3: "Bước 03: Gắn tag tự động bằng luật cứng (auto-tag)",
     4: "Bước 04: Gắn tag & rà soát bằng AI + SearXNG",
-    5: "Bước 05: Kiểm chứng taxonomy & xuất dist/void-official.tsv",
+    5: "Bước 05: Kiểm chứng taxonomy & xuất dist/<distro>/<catalog>.tsv",
 }
 
 
-def resolve_step_script(step: int) -> Path:
+def resolve_step_script(step: int, use_tsv: bool = False) -> Path:
+    if step == 1:
+        return SRC_DIR / ("01_ingest_tsv.py" if use_tsv else "01_extract.py")
     prefix = f"{step:02d}_"
     matches = sorted(SRC_DIR.glob(f"{prefix}*.py"))
     if not matches:
@@ -46,8 +50,10 @@ def format_duration(seconds: float) -> str:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Chạy tuần tự cả 5 bước build catalog Void Linux cho pnix."
+        description="Chạy tuần tự các bước build catalog đa distro cho pnix."
     )
+    parser.add_argument("--distro", default=DEFAULT_DISTRO, help=f"Tên distro (mặc định: {DEFAULT_DISTRO})")
+    parser.add_argument("--catalog", default=DEFAULT_CATALOG, help=f"Tên catalog (mặc định: {DEFAULT_CATALOG})")
     parser.add_argument("--from", dest="start_step", type=int, choices=range(1, 6), default=1, help="Bắt đầu từ bước (1-5)")
     parser.add_argument("--to", dest="end_step", type=int, choices=range(1, 6), default=5, help="Dừng ở bước (1-5)")
     parser.add_argument("--skip-ai", action="store_true", help="Bỏ qua Bước 04 (04_ai_tag.py)")
@@ -58,9 +64,10 @@ def parse_args() -> argparse.Namespace:
         help="Phạm vi truyền cho Bước 04 (mặc định: all)",
     )
     parser.add_argument("--rebuild", action="store_true", help="Truyền --rebuild vào Bước 04")
+    parser.add_argument("--no-drop", action="store_true", help="Truyền --no-drop vào Bước 04")
     parser.add_argument("--strict", action="store_true", help="Truyền --strict vào Bước 05")
-    parser.add_argument("--ai-args", default="", help="Tham số bổ sung truyền thẳng vào Bước 04 (vd: '--skip-search --limit 64')")
-    parser.add_argument("--export-args", default="", help="Tham số bổ sung truyền thẳng vào Bước 05 (vd: '--no-header')")
+    parser.add_argument("--ai-args", default="", help="Tham số bổ sung truyền thẳng vào Bước 04")
+    parser.add_argument("--export-args", default="", help="Tham số bổ sung truyền thẳng vào Bước 05")
     parser.add_argument("--dry-run", action="store_true", help="Chỉ in lệnh sẽ chạy, không thực thi")
     return parser.parse_args()
 
@@ -71,17 +78,28 @@ def main() -> int:
         print(f"[Lỗi] --from ({args.start_step}) không thể lớn hơn --to ({args.end_step}).", file=sys.stderr)
         return 1
 
-    steps = [s for s in range(args.start_step, args.end_step + 1) if not (args.skip_ai and s == 4)]
+    paths = resolve_catalog_paths(args.distro, args.catalog)
+    use_tsv = paths.input_tsv.exists()
+
+    # Nếu đầu vào là TSV (vd void-community.tsv), 01_ingest_tsv.py xuất thẳng 03_auto_tagged.db
+    raw_steps = range(args.start_step, args.end_step + 1)
+    steps = [
+        s
+        for s in raw_steps
+        if not (args.skip_ai and s == 4) and not (use_tsv and s in (2, 3))
+    ]
     plan: list[tuple[int, list[str]]] = []
 
     try:
         for step in steps:
-            script = resolve_step_script(step)
-            cmd = [sys.executable, str(script)]
+            script = resolve_step_script(step, use_tsv=use_tsv)
+            cmd = [sys.executable, str(script), "--distro", args.distro, "--catalog", args.catalog]
             if step == 4:
-                cmd.extend(["--scope", args.scope])
+                cmd.extend(["--scope", "ai" if use_tsv else args.scope])
                 if args.rebuild:
                     cmd.append("--rebuild")
+                if args.no_drop:
+                    cmd.append("--no-drop")
                 if args.ai_args.strip():
                     cmd.extend(shlex.split(args.ai_args))
             elif step == 5:

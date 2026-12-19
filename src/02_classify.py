@@ -1,11 +1,18 @@
+import argparse
 import re
 from collections import Counter
 
-from common import DB_01_RAW, DB_02_CLASSIFIED, clone_db, load_toml
+from common import DEFAULT_CATALOG, DEFAULT_DISTRO, clone_db, load_toml, resolve_catalog_paths
 
 
 def main() -> None:
-    rules = load_toml("rules.toml")
+    parser = argparse.ArgumentParser(description="Bước 02: Phân luồng drop / auto / ai.")
+    parser.add_argument("--distro", default=DEFAULT_DISTRO, help=f"Tên distro (mặc định: {DEFAULT_DISTRO})")
+    parser.add_argument("--catalog", default=DEFAULT_CATALOG, help=f"Tên catalog (mặc định: {DEFAULT_CATALOG})")
+    args = parser.parse_args()
+    paths = resolve_catalog_paths(args.distro, args.catalog)
+
+    rules = load_toml(paths.rules_toml)
     keep_cfg = rules["keep"]
     drop_cfg = rules["drop"]
     auto_rules = [
@@ -26,7 +33,7 @@ def main() -> None:
     common_base_re = re.compile(drop_cfg["common_base_desc_regex"], re.IGNORECASE)
     min_devel_refs = int(drop_cfg["min_devel_makedepends"])
 
-    conn = clone_db(DB_01_RAW, DB_02_CLASSIFIED)
+    conn = clone_db(paths.db_01_raw, paths.db_02_classified)
     conn.executescript(
         """
         ALTER TABLE packages ADD COLUMN route TEXT NOT NULL DEFAULT '';
@@ -134,7 +141,7 @@ def main() -> None:
             updates,
         )
     conn.close()
-    print(f"Đã phân luồng {len(updates)} gói vào {DB_02_CLASSIFIED}")
+    print(f"Đã phân luồng {len(updates)} gói vào {paths.db_02_classified}")
 
 
 if __name__ == "__main__":

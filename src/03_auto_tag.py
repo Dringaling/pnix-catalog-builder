@@ -1,15 +1,22 @@
+import argparse
 from collections import Counter
 import re
 import sys
 
-from common import DB_02_CLASSIFIED, DB_03_AUTO_TAGGED, clone_db, load_toml
+from common import DEFAULT_CATALOG, DEFAULT_DISTRO, clone_db, load_toml, resolve_catalog_paths
 
 
 def main() -> None:
-    taxonomy = load_toml("taxonomy.toml")
+    parser = argparse.ArgumentParser(description="Bước 03: Tự sinh tags từ rules.toml.")
+    parser.add_argument("--distro", default=DEFAULT_DISTRO, help=f"Tên distro (mặc định: {DEFAULT_DISTRO})")
+    parser.add_argument("--catalog", default=DEFAULT_CATALOG, help=f"Tên catalog (mặc định: {DEFAULT_CATALOG})")
+    args = parser.parse_args()
+    paths = resolve_catalog_paths(args.distro, args.catalog)
+
+    taxonomy = load_toml(paths.taxonomy_toml)
     valid_tags = set(taxonomy["tags"].keys())
 
-    rules = load_toml("rules.toml")
+    rules = load_toml(paths.rules_toml)
     compiled_rules: list[tuple[str, re.Pattern[str], list[str]]] = []
 
     # Kiểm lỗi sớm: chặn mọi tag sai chính tả trong rules.toml
@@ -23,7 +30,7 @@ def main() -> None:
             sys.exit(1)
         compiled_rules.append((r["name"], re.compile(r["pattern"]), list(r["tags"])))
 
-    conn = clone_db(DB_02_CLASSIFIED, DB_03_AUTO_TAGGED)
+    conn = clone_db(paths.db_02_classified, paths.db_03_auto_tagged)
     conn.executescript(
         """
         ALTER TABLE packages ADD COLUMN tags TEXT NOT NULL DEFAULT '';
@@ -66,7 +73,7 @@ def main() -> None:
         )
     conn.close()
 
-    print(f"Đã auto-tag {len(updates)}/{len(auto_rows)} gói vào {DB_03_AUTO_TAGGED}")
+    print(f"Đã auto-tag {len(updates)}/{len(auto_rows)} gói vào {paths.db_03_auto_tagged}")
     if unmatched:
         print(f"Cảnh báo: {len(unmatched)} gói route='auto' không khớp rule nào: {unmatched[:10]}")
 

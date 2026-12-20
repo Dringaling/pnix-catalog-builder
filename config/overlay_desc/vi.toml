@@ -1,0 +1,98 @@
+# Cấu hình overlay desc cho ngôn ngữ đích. Tên file = mã thư mục ngôn ngữ trong
+# pnix-profiles/catalog/<distro>/lang/<lang>/.
+lang_code = "vi"
+lang_name = "Vietnamese"
+
+desc_max = 160
+note_max = 100
+
+# Nếu desc có từ 5 từ trở lên thì phải chứa ít nhất một ký tự này (chống model trả tiếng Anh).
+# Lưu ý: bổ sung cả chữ hoa phòng khi validate.py không bật re.IGNORECASE.
+required_chars_regex = "[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ]"
+
+guidelines = [
+  "Write natural, easy-to-understand Vietnamese; prefer plain phrasing over cryptic brevity.",
+  "Terminology: 'CLI' / 'command line' -> 'công cụ dòng lệnh'; 'TUI' -> 'giao diện terminal (TUI)'; 'GUI' -> 'giao diện đồ họa'.",
+  "Keep package names, command names, and common technical terms (Wayland, GTK, Git, plugin, daemon...) unchanged.",
+  "Distinguish library packages: runtime libraries ('libfoo') are shared libraries needed by other programs; '-devel' are development files (headers/build libraries); '-dbg' are debug symbols.",
+  "note: strictly optional short practical hint (e.g., terminal-only/keyboard-driven, build-only, debug-only, usually installed as a dependency). Leave empty when nothing useful adds value; never repeat desc.",
+]
+
+# Mẫu chuẩn (tương thích fewshot.py; search_query luôn rỗng).
+[[examples]]
+pkg = "htop"
+desc = "Interactive process viewer"
+tags = "sys,cli"
+out_desc = "Công cụ giao diện terminal (TUI) để xem và quản lý tiến trình đang chạy theo thời gian thực"
+out_note = "Chỉ chạy trên terminal, hợp với người quen dùng bàn phím"
+
+[[examples]]
+pkg = "neovim"
+desc = "Vim-fork focused on extensibility and usability"
+tags = "editor,cli"
+out_desc = "Trình soạn thảo văn bản trên terminal, mở rộng mạnh bằng plugin"
+out_note = "Cần làm quen phím tắt; hợp với lập trình viên"
+
+[[examples]]
+pkg = "ffmpeg"
+desc = "Decode, encode, transcode and stream audio and video"
+tags = "media,cli"
+out_desc = "Bộ công cụ dòng lệnh để chuyển đổi, cắt ghép và phát âm thanh, video"
+out_note = ""
+
+[[examples]]
+pkg = "gimp"
+desc = "GNU Image Manipulation Program"
+tags = "graphics,gui"
+out_desc = "Phần mềm chỉnh sửa ảnh bằng giao diện đồ họa"
+out_note = ""
+
+[[examples]]
+pkg = "libfoo"
+desc = "Shared library for foo"
+tags = "lib"
+out_desc = "Thư viện dùng chung để các chương trình khác sử dụng khi chạy"
+out_note = "Thường được cài tự động làm phụ thuộc, không cần cài riêng"
+
+[[examples]]
+pkg = "libfoo-devel"
+desc = "Development files for libfoo"
+tags = "dev,lib"
+out_desc = "Tệp phát triển (header, thư viện) của libfoo"
+out_note = "Chỉ cần khi biên dịch phần mềm, người dùng thường không cần cài"
+
+[[examples]]
+pkg = "libfoo-dbg"
+desc = "Debug symbols for libfoo"
+tags = "dev,lib"
+out_desc = "Tệp gỡ lỗi (debug symbols) của libfoo"
+out_note = "Chỉ cần khi gỡ lỗi chương trình, người dùng thường không cần cài"
+
+# Chỉ dùng ở Pha A (allow_search=True): dạy model nhận diện src_desc mơ hồ/chơi chữ.
+# out_desc là bản nháp an toàn (dùng làm fallback nếu SearXNG không ra kết quả).
+[[search_examples]]
+pkg = "bat"
+desc = "Cat clone with wings"
+tags = "cli,util"
+out_desc = "Công cụ dòng lệnh thay thế lệnh cat"
+out_note = ""
+out_search_query = "bat cat clone linux cli"
+
+[[search_examples]]
+pkg = "mtr"
+desc = "My traceroute"
+tags = "net,cli"
+out_desc = "Công cụ dòng lệnh kiểm tra đường truyền mạng"
+out_note = ""
+out_search_query = "mtr my traceroute linux network tool"
+
+# Chỉ dùng ở Pha B (khi batch có search_context): dạy model chắt lọc snippet ngắn gọn.
+[[search_context_examples]]
+pkg = "bat"
+desc = "Cat clone with wings"
+tags = "cli,util"
+search_context = [
+  "bat is a cat clone with syntax highlighting and Git integration."
+]
+out_desc = "Công cụ dòng lệnh xem nội dung tệp thay thế cat, có tô màu cú pháp và tích hợp Git"
+out_note = "Hợp với lập trình viên hoặc người hay đọc mã nguồn trên terminal"

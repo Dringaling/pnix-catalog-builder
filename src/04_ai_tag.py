@@ -9,6 +9,13 @@ import time
 
 import httpx
 
+from llm_client import (
+    build_headers,
+    ensure_model_loaded,
+    format_searx_results,
+    query_searx_api,
+)
+
 from common import (
     DEFAULT_CATALOG,
     DEFAULT_DISTRO,
@@ -235,64 +242,6 @@ def dump_to_jsonl(conn) -> None:
     )
 
 
-def build_headers(api_key: str) -> dict[str, str]:
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    return headers
-
-
-def ensure_model_loaded(
-    client: httpx.Client, base_url: str, model: str, ctx_len: int, autoload: bool
-) -> str:
-    try:
-        resp = client.get(f"{base_url}/api/v1/models", timeout=10.0)
-        resp.raise_for_status()
-        models = resp.json().get("models", [])
-    except Exception as exc:
-        print(
-            f"Lỗi kết nối tới LM Studio ({base_url}): {exc}\n"
-            "Kiểm tra đã bật Server + 'Serve on Local Network' trên Windows chưa.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    # Tìm model đã nạp sẵn để dùng lại, tuyệt đối không gọi load đè
-    for m in models:
-        instances = m.get("loaded_instances") or []
-        if not instances:
-            continue
-        inst_ids = [inst.get("id", "") for inst in instances]
-        if m.get("key") == model or model in inst_ids:
-            if len(instances) > 1:
-                print(
-                    f"Cảnh báo: '{model}' đang có {len(instances)} instance trên LM Studio "
-                    f"({inst_ids}). Nên Eject bớt chỉ giữ 1 bản."
-                )
-            active_id = inst_ids[0] or model
-            print(f"Đang dùng instance đã nạp sẵn: '{active_id}'")
-            return active_id
-
-    if not autoload:
-        print(
-            f"Model '{model}' chưa được nạp trên LM Studio (LMSTUDIO_AUTOLOAD=0).\n"
-            "Hãy nạp 1 instance thủ công trên LM Studio UI trước khi chạy song song để tránh lỗi JIT race condition.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    print(f"Chưa có instance nào, đang nạp 1 bản '{model}' (context={ctx_len})...")
-    r = client.post(
-        f"{base_url}/api/v1/models/load",
-        json={"model": model, "context_length": ctx_len},
-        timeout=120.0,
-    )
-    if r.is_error:
-        print(f"Lỗi nạp model ({r.status_code}): {r.text[:300]}", file=sys.stderr)
-        sys.exit(1)
-    return r.json().get("instance_id") or model
-
-
 def build_json_schema(valid_tags: list[str], allow_search: bool, allow_drop: bool = True) -> dict:
     item_props: dict = {
         "pkg": {"type": "string"},
@@ -485,65 +434,6 @@ def run_searx_search(cmd: str, pkg: str, limit: int) -> tuple[str, str | None]:
         return query, None
 
     return query, proc.stdout.strip()[:1400]
-
-
-def format_searx_results(results: list[dict], limit: int, max_chars: int = 1200) -> str:
-    # Ưu tiên kết quả có snippet (content) lên trước, giữ nguyên thứ tự liên quan tương đối
-    ordered = sorted(
-        results,
-        key=lambda r: 0 if str(r.get("content") or "").strip() else 1,
-    )
-
-    blocks: list[str] = []
-    seen_titles: set[str] = set()
-
-    for item in ordered:
-        title = " ".join(str(item.get("title") or "").split())
-        content = " ".join(str(item.get("content") or "").split())
-        if not title and not content:
-            continue
-
-        norm_title = title.lower()
-        if norm_title in seen_titles:
-            continue
-        seen_titles.add(norm_title)
-
-        if len(content) > 360:
-            content = content[:360].rsplit(" ", 1)[0] + "..."
-
-        blocks.append(f"### {title}\n{content}" if content else f"### {title}")
-        if len(blocks) >= limit:
-            break
-
-    text = "\n\n".join(blocks).strip()
-    if len(text) <= max_chars:
-        return text
-    return text[:max_chars].rsplit(" ", 1)[0] + "..."
-
-
-def query_searx_api(
-    searx_client: httpx.Client,
-    searx_url: str,
-    query: str,
-    limit: int,
-    language: str,
-    engines: str = "",
-) -> tuple[str | None, list]:
-    params = {
-        "q": query,
-        "format": "json",
-        "language": language,
-    }
-    if engines:
-        params["engines"] = engines
-    resp = searx_client.get(f"{searx_url}/search", params=params, timeout=20.0)
-    resp.raise_for_status()
-    data = resp.json()
-
-    results = data.get("results") or []
-    unresponsive = data.get("unresponsive_engines") or []
-    formatted = format_searx_results(results, limit=limit)
-    return (formatted or None), unresponsive
 
 
 def run_searx_search(

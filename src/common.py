@@ -61,6 +61,40 @@ def resolve_catalog_paths(
     )
 
 
+PROFILES_CATALOG_DIR = ROOT_DIR.parent / "pnix-profiles" / "catalog"
+DEFAULT_LANG = "vi"
+OVERLAY_SEARX_CACHE_FILE = CACHE_DIR / "overlay_desc_searx.jsonl"
+
+
+@dataclass(frozen=True)
+class OverlayPaths:
+    distro: str
+    lang: str
+    config_toml: Path
+    profiles_dir: Path
+    override_file: Path
+    db_file: Path
+    cache_file: Path
+    searx_cache_file: Path
+    dist_file: Path
+
+
+def resolve_overlay_paths(distro: str = DEFAULT_DISTRO, lang: str = DEFAULT_LANG) -> OverlayPaths:
+    name = f"{distro}-desc-override.tsv"
+    profiles_dir = PROFILES_CATALOG_DIR / distro
+    return OverlayPaths(
+        distro=distro,
+        lang=lang,
+        config_toml=CONFIG_DIR / "overlay_desc" / f"{lang}.toml",
+        profiles_dir=profiles_dir,
+        override_file=profiles_dir / "lang" / lang / name,
+        db_file=BUILD_DIR / distro / lang / "06_overlay_desc.db",
+        cache_file=CACHE_DIR / distro / lang / "overlay_desc.jsonl",
+        searx_cache_file=OVERLAY_SEARX_CACHE_FILE,
+        dist_file=DIST_DIR / distro / lang / name,
+    )
+
+
 def connect_db(db_path: Path) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)

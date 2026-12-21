@@ -1,4 +1,4 @@
-"""Đọc override hiện có và chọn mẫu few-shot theo tag."""
+"""Read existing 5-column overlay TSV and select few-shot examples by tag coverage."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ def _parse_tags(raw: str) -> set[str]:
 
 
 def _order_for_coverage(items: list[dict], initial_tags: set[str] | None = None) -> list[dict]:
-    """Sắp xếp ổn định một lần: ưu tiên các mẫu giúp phủ tối đa tag khác nhau (chưa có trong fixed)."""
     remaining = list(items)
     ordered: list[dict] = []
     covered = set(initial_tags) if initial_tags else set()
@@ -38,30 +37,37 @@ def _order_for_coverage(items: list[dict], initial_tags: set[str] | None = None)
 
 
 def read_override(path: Path) -> list[dict]:
-    """Đọc override TSV (3 hoặc 4 cột). Thiếu file -> []."""
+    """Read 5-column overlay TSV (scope, repo_id, name, desc_overlay, note_overlay). Missing -> []."""
     if not path.exists():
         return []
     rows: list[dict] = []
     with path.open("r", encoding="utf-8", newline="") as f:
-        reader = csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE)
-        header = next(reader, None)
-        if header is None:
+        reader = csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)
+        if not reader.fieldnames:
             return []
         for r in reader:
-            if len(r) < 3:
+            scope = (r.get("scope") or "").strip()
+            repo_id = (r.get("repo_id") or "").strip()
+            name = (r.get("name") or "").strip()
+            desc_ov = (r.get("desc_overlay") or "").strip()
+            note_ov = (r.get("note_overlay") or "").strip()
+            if not scope or not name or (not desc_ov and not note_ov):
                 continue
-            scope = r[0].strip()
-            name = r[1].strip()
-            desc = r[2].strip()
-            note = r[3].strip() if len(r) > 3 else ""
-            if not scope or not name or not desc:
-                continue
-            rows.append({"scope": scope, "name": name, "desc": desc, "note": note})
+            rows.append(
+                {
+                    "scope": scope,
+                    "repo_id": repo_id,
+                    "name": name,
+                    "desc_overlay": desc_ov,
+                    "note_overlay": note_ov,
+                    "desc": desc_ov,
+                    "note": note_ov,
+                }
+            )
     return rows
 
 
 def build_shot_pool(override: list[dict], src_by_name: dict[str, dict], cfg: dict) -> list[dict]:
-    """Gộp mẫu config (cố định) và mẫu từ override có nguồn trong catalog, đã sắp xếp ổn định."""
     fixed: list[dict] = []
     fixed_tags: set[str] = set()
     for ex in cfg.get("examples", []):
@@ -79,7 +85,6 @@ def build_shot_pool(override: list[dict], src_by_name: dict[str, dict], cfg: dic
         fixed_tags.update(_parse_tags(tags_str))
 
     seen = {p["pkg"] for p in fixed}
-    # Tránh trùng với các mẫu search ở prompt.py (ví dụ bat, mtr).
     for key in ("search_examples", "search_context_examples"):
         seen.update(ex["pkg"] for ex in cfg.get(key, []) if ex.get("pkg"))
 
@@ -94,8 +99,8 @@ def build_shot_pool(override: list[dict], src_by_name: dict[str, dict], cfg: dic
                 "pkg": row["name"],
                 "desc": src["src_desc"],
                 "tags": src["tags"],
-                "out_desc": row["desc"],
-                "out_note": row["note"],
+                "out_desc": row["desc_overlay"],
+                "out_note": row["note_overlay"],
                 "fixed": False,
             }
         )
@@ -108,15 +113,10 @@ def select_shots(
     limit: int = 30,
     dynamic: bool = False,
 ) -> list[dict]:
-    """Mặc định giữ thứ tự cố định của pool để tận dụng prefix cache.
-
-    Đặt dynamic=True nếu batch đã được gom theo tag và muốn chấm điểm lại theo batch_tags.
-    """
     if limit <= 0:
         return []
     if not dynamic:
         return pool[:limit]
-
     fixed = [p for p in pool if p["fixed"]]
     rest = [p for p in pool if not p["fixed"]]
 

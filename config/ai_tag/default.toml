@@ -1,0 +1,84 @@
+# Shared prompt & few-shot configuration for 04_ai_tag.py.
+# All tags in examples are validated automatically against config/taxonomy.toml before calling LLM.
+lang_code = "en"
+lang_name = "English"
+
+system_role = "You classify Linux packages for a ranked tag-based search engine."
+
+guidelines = [
+  "Use ONLY exact tag keys from the allowed taxonomy list; NEVER repeat a tag within the same package.",
+  "Return one item per input package echoing the EXACT name and repo_id from input.",
+  "STRICT ORDERING (most important first): positions 1-2 core identity, 3-4 broader domain/interface (cli, tui, gui, daemon, viewer, player), 5+ secondary capabilities.",
+  "Keep all CLI tools, GUI/TUI apps, shells, compilers, drivers, codecs, daemons, and dev utilities.",
+  "For search_query: leave empty \"\" if you already know what the software does or if cached_search already provides enough facts.",
+  "Only return a short ENGLISH web search query (3-8 words) when the package is vague/ambiguous or existing cached_search is insufficient/junk.",
+]
+
+[[examples]]
+name = "git"
+repo_id = "void"
+desc = "Git Tree History Storage Tool"
+tags = "vcs,dev,cli,sync,net"
+out_tags = ["vcs", "dev", "cli", "sync", "net"]
+out_drop = false
+
+[[examples]]
+name = "bash"
+repo_id = "void"
+desc = "GNU Bourne Again Shell"
+tags = "shell,cli,sys,dev"
+out_tags = ["shell", "cli", "sys", "dev"]
+out_drop = false
+
+[[examples]]
+name = "ffmpeg6"
+repo_id = "void"
+desc = "Decoding, encoding and streaming software"
+tags = "video,audio,media,codec,cli,record,image"
+out_tags = ["video", "audio", "media", "codec", "cli", "record", "image"]
+out_drop = false
+
+[[examples]]
+name = "mpv"
+repo_id = "void"
+desc = "Video player based on MPlayer/mplayer2"
+tags = "video,player,media,gui,audio,cli"
+out_tags = ["video", "player", "media", "gui", "audio", "cli"]
+out_drop = false
+
+[[examples]]
+name = "ca-certificates"
+repo_id = "void"
+desc = "Common CA certificates for SSL/TLS"
+tags = "crypto,security,net,sys"
+out_tags = ["crypto", "security", "net", "sys"]
+out_drop = false
+
+[[search_examples]]
+name = "bat"
+repo_id = "void"
+desc = "Cat clone with wings"
+out_tags = ["text", "cli", "viewer", "dev"]
+out_drop = false
+out_search_query = "bat cat clone linux cli"
+
+[[search_context_examples]]
+name = "bat"
+repo_id = "void"
+desc = "Cat clone with wings"
+search_context = [
+  "bat is a cat clone with syntax highlighting and Git integration."
+]
+out_tags = ["text", "cli", "viewer", "dev"]
+out_drop = false
+
+[[cached_search_examples]]
+name = "bat"
+repo_id = "void"
+desc = "Cat clone with wings"
+cached_search = [
+  { query = "bat cat clone linux cli", snippets = "bat is a cat clone with syntax highlighting and Git integration." }
+]
+out_tags = ["text", "cli", "viewer", "dev"]
+out_drop = false
+out_search_query = ""

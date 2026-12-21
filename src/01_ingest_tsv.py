@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Nạp file TSV 6 cột thành build/<distro>/<catalog>/03_auto_tagged.db để chạy thẳng Bước 04."""
+"""Ingest a 7-column package TSV (name, repo_id, desc, note, tags, repo_url, long_desc) into 03_auto_tagged.db."""
 
 from __future__ import annotations
 
@@ -56,8 +56,8 @@ def main() -> int:
 
     header = raw_lines[0].split("\t")
     col_idx = {name.strip(): idx for idx, name in enumerate(header)}
-    if "pkg" not in col_idx or "desc" not in col_idx:
-        print(f"[Lỗi] Header TSV thiếu cột 'pkg' hoặc 'desc': {header}", file=sys.stderr)
+    if "name" not in col_idx or "desc" not in col_idx:
+        print(f"[Lỗi] Header TSV thiếu cột 'name' hoặc 'desc': {header}", file=sys.stderr)
         return 1
 
     def get_col(parts: list[str], name: str) -> str:
@@ -74,7 +74,7 @@ def main() -> int:
         if line.startswith("#"):
             continue
         parts = line.split("\t")
-        pkg = get_col(parts, "pkg")
+        pkg = get_col(parts, "name")
         if not pkg:
             continue
         repo_id = get_col(parts, "repo_id") or args.default_repo_id
@@ -85,6 +85,7 @@ def main() -> int:
         seen_keys.add(key)
 
         short_desc = get_col(parts, "desc")
+        note = get_col(parts, "note")
         repo_url = get_col(parts, "repo_url")
         long_desc = get_col(parts, "long_desc")
         desc_hash = hash_text(short_desc)
@@ -97,6 +98,7 @@ def main() -> int:
                 pkg,          # base_pkg
                 0,            # is_subpkg
                 short_desc,
+                note,
                 long_desc,
                 "",           # homepage
                 "",           # build_style
@@ -132,6 +134,7 @@ def main() -> int:
                 base_pkg              TEXT NOT NULL,
                 is_subpkg             INTEGER NOT NULL,
                 short_desc            TEXT NOT NULL DEFAULT '',
+                note                  TEXT NOT NULL DEFAULT '',
                 long_desc             TEXT NOT NULL DEFAULT '',
                 homepage              TEXT NOT NULL DEFAULT '',
                 build_style           TEXT NOT NULL DEFAULT '',
@@ -159,11 +162,11 @@ def main() -> int:
             conn.executemany(
                 """
                 INSERT INTO packages (
-                    pkg, repo_id, repo_url, base_pkg, is_subpkg, short_desc, long_desc,
+                    pkg, repo_id, repo_url, base_pkg, is_subpkg, short_desc, note, long_desc,
                     homepage, build_style, depends, makedepends, depends_ref_count,
                     makedepends_ref_count, sibling_dep_by, desc_hash, route, drop_reason,
                     auto_rule, tags, tag_source, ai_status, ai_model
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 rows,
             )

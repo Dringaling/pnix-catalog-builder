@@ -1,22 +1,27 @@
+#!/usr/bin/env python3
+"""Step 04: AI package tagging via LM Studio + unified A/B SearXNG prefetch pipeline.
+
+- Phase A: Run pending batches with allow_search=True (including cached_search when available).
+  Any non-empty search_query is queued into search_queue and prefetched in the background
+  while Phase A continues executing remaining batches.
+- Phase B: Wait for background prefetch, attach cleaned search_context, and run LLM with
+  allow_search=False to finalize ordered tags.
+"""
+
+from __future__ import annotations
+
 import argparse
-from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import sqlite3
 import sys
 import time
 
 import httpx
 
-from llm_client import (
-    build_headers,
-    ensure_model_loaded,
-    format_searx_results,
-    query_searx_api,
-)
-
 from common import (
+    CONFIG_DIR,
     DEFAULT_CATALOG,
     DEFAULT_DISTRO,
     ROOT_DIR,
@@ -26,25 +31,36 @@ from common import (
     load_toml,
     resolve_catalog_paths,
 )
+from llm_client import build_headers, ensure_model_loaded, load_env_file
+from llm_pipeline.phase_runner import map_results_by_key, run_batches_parallel
+from llm_pipeline.prompt_cfg import build_user_text, load_prompt_config
+from llm_pipeline.searx_prefetch import (
+    SearxCache,
+    SearxPrefetcher,
+    clean_snippets,
+    normalize_query,
+)
 
 DB_03_AUTO_TAGGED = resolve_catalog_paths().db_03_auto_tagged
 DB_04_AI_TAGGED = resolve_catalog_paths().db_04_ai_tagged
 AI_CACHE_FILE = resolve_catalog_paths().ai_cache_file
+DEFAULT_PROMPT_CONFIG = CONFIG_DIR / "ai_tag" / "default.toml"
+DEFAULT_TAXONOMY = CONFIG_DIR / "taxonomy.toml"
+
+SEARCH_QUEUE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS search_queue (
+    name         TEXT NOT NULL,
+    repo_id      TEXT NOT NULL,
+    query        TEXT NOT NULL DEFAULT '',
+    status       TEXT NOT NULL DEFAULT 'need_search',
+    snippets     TEXT NOT NULL DEFAULT '',
+    fetched_at   TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (name, repo_id)
+);
+"""
 
 
-def load_env_file(path: Path) -> None:
-    if not path.exists():
-        return
-    with path.open("r", encoding="utf-8") as f:
-        for raw in f:
-            line = raw.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, val = line.split("=", 1)
-            os.environ.setdefault(key.strip(), val.strip().strip('"').strip("'"))
-
-
-def ensure_db(rebuild: bool = False):
+def ensure_db(rebuild: bool = False) -> sqlite3.Connection:
     need_clone = (
         rebuild
         or not DB_04_AI_TAGGED.exists()
@@ -53,7 +69,6 @@ def ensure_db(rebuild: bool = False):
             and DB_03_AUTO_TAGGED.stat().st_mtime > DB_04_AI_TAGGED.stat().st_mtime
         )
     )
-
     if need_clone:
         conn = clone_db(DB_03_AUTO_TAGGED, DB_04_AI_TAGGED)
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(packages)").fetchall()}
@@ -61,35 +76,22 @@ def ensure_db(rebuild: bool = False):
             conn.execute("ALTER TABLE packages ADD COLUMN ai_status TEXT NOT NULL DEFAULT ''")
         if "ai_model" not in cols:
             conn.execute("ALTER TABLE packages ADD COLUMN ai_model TEXT NOT NULL DEFAULT ''")
+        if "note" not in cols:
+            conn.execute("ALTER TABLE packages ADD COLUMN note TEXT NOT NULL DEFAULT ''")
         conn.execute(
             "UPDATE packages SET ai_status = 'pending' WHERE route IN ('ai', 'auto') AND ai_status = ''"
         )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS searx_cache (
-                pkg        TEXT PRIMARY KEY,
-                query      TEXT NOT NULL DEFAULT '',
-                snippets   TEXT NOT NULL DEFAULT '',
-                fetched_at TEXT NOT NULL DEFAULT ''
-            )
-            """
-        )
+        conn.executescript(SEARCH_QUEUE_SCHEMA)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_packages_ai_status ON packages(ai_status)")
         conn.commit()
         hydrate_from_jsonl(conn)
         return conn
 
     conn = connect_db(DB_04_AI_TAGGED)
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS searx_cache (
-            pkg        TEXT PRIMARY KEY,
-            query      TEXT NOT NULL DEFAULT '',
-            snippets   TEXT NOT NULL DEFAULT '',
-            fetched_at TEXT NOT NULL DEFAULT ''
-        )
-        """
-    )
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(packages)").fetchall()}
+    if "note" not in cols:
+        conn.execute("ALTER TABLE packages ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+    conn.executescript(SEARCH_QUEUE_SCHEMA)
     conn.execute(
         "UPDATE packages SET ai_status = 'pending' WHERE route IN ('ai', 'auto') AND ai_status = ''"
     )
@@ -97,87 +99,61 @@ def ensure_db(rebuild: bool = False):
     return conn
 
 
-def hydrate_from_jsonl(conn) -> None:
-    if AI_CACHE_FILE.exists():
-        rows = []
-        with AI_CACHE_FILE.open("r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                item = json.loads(line)
-                rows.append(
-                    {
-                        "tags": item.get("tags", ""),
-                        "ai_status": item["ai_status"],
-                        "ai_model": item.get("ai_model", ""),
-                        "pkg": item["pkg"],
-                        "repo_id": item.get("repo_id", ""),
-                        "desc_hash": item["desc_hash"],
-                    }
-                )
-        restored = 0
-        if rows:
-            with conn:
-                cur = conn.executemany(
-                    """
-                    UPDATE packages
-                    SET
-                        tags = CASE
-                            WHEN :ai_status = 'need_search' THEN tags
-                            WHEN :ai_status = 'ai_dropped' THEN ''
-                            WHEN :tags != '' THEN :tags
-                            ELSE tags
-                        END,
-                        tag_source = CASE
-                            WHEN :ai_status IN ('done', 'ai_dropped') THEN
-                                CASE WHEN route = 'auto' THEN 'auto+ai' ELSE 'ai' END
-                            ELSE tag_source
-                        END,
-                        ai_status = :ai_status,
-                        ai_model = :ai_model
-                    WHERE pkg = :pkg
-                      AND (:repo_id = '' OR repo_id = :repo_id)
-                      AND desc_hash = :desc_hash
-                      AND route IN ('ai', 'auto')
-                    """,
-                    rows,
-                )
-                restored = cur.rowcount
-        print(f"Hydrate AI cache: khớp {restored} gói từ {AI_CACHE_FILE.relative_to(ROOT_DIR)}")
-
-    if SEARX_CACHE_FILE.exists():
-        s_rows = []
-        with SEARX_CACHE_FILE.open("r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                item = json.loads(line)
-                s_rows.append(
-                    (
-                        item["pkg"],
-                        item.get("query", ""),
-                        item.get("snippets", ""),
-                        item.get("fetched_at", ""),
-                    )
-                )
-        if s_rows:
-            with conn:
-                conn.executemany(
-                    """
-                    INSERT OR REPLACE INTO searx_cache (pkg, query, snippets, fetched_at)
-                    VALUES (?, ?, ?, ?)
-                    """,
-                    s_rows,
-                )
-        print(f"Hydrate SearX cache: nạp {len(s_rows)} mục từ {SEARX_CACHE_FILE.name}")
+def hydrate_from_jsonl(conn: sqlite3.Connection) -> None:
+    if not AI_CACHE_FILE.exists():
+        return
+    rows = []
+    with AI_CACHE_FILE.open("r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            item = json.loads(line)
+            name = item.get("name") or item.get("pkg", "")
+            if not name:
+                continue
+            rows.append(
+                {
+                    "tags": item.get("tags", ""),
+                    "ai_status": item["ai_status"],
+                    "ai_model": item.get("ai_model", ""),
+                    "pkg": name,
+                    "repo_id": item.get("repo_id", ""),
+                    "desc_hash": item["desc_hash"],
+                }
+            )
+    if not rows:
+        return
+    with conn:
+        cur = conn.executemany(
+            """
+            UPDATE packages
+            SET
+                tags = CASE
+                    WHEN :ai_status = 'need_search' THEN tags
+                    WHEN :ai_status = 'ai_dropped' THEN ''
+                    WHEN :tags != '' THEN :tags
+                    ELSE tags
+                END,
+                tag_source = CASE
+                    WHEN :ai_status IN ('done', 'ai_dropped') THEN
+                        CASE WHEN route = 'auto' THEN 'auto+ai' ELSE 'ai' END
+                    ELSE tag_source
+                END,
+                ai_status = :ai_status,
+                ai_model = :ai_model
+            WHERE pkg = :pkg
+              AND (:repo_id = '' OR repo_id = :repo_id)
+              AND desc_hash = :desc_hash
+              AND route IN ('ai', 'auto')
+            """,
+            rows,
+        )
+    print(f"Hydrate AI cache: matched {cur.rowcount} packages from {AI_CACHE_FILE.name}")
 
 
-def dump_to_jsonl(conn) -> None:
+def dump_to_jsonl(conn: sqlite3.Connection) -> None:
     AI_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    SEARX_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
-
     ai_rows = conn.execute(
         """
         SELECT pkg, repo_id, desc_hash, ai_status, tags, ai_model
@@ -186,14 +162,13 @@ def dump_to_jsonl(conn) -> None:
         ORDER BY pkg, repo_id
         """
     ).fetchall()
-
     tmp_ai = AI_CACHE_FILE.with_suffix(".jsonl.tmp")
     with tmp_ai.open("w", encoding="utf-8", newline="\n") as f:
         for r in ai_rows:
             f.write(
                 json.dumps(
                     {
-                        "pkg": r["pkg"],
+                        "name": r["pkg"],
                         "repo_id": r["repo_id"],
                         "desc_hash": r["desc_hash"],
                         "ai_status": r["ai_status"],
@@ -205,46 +180,12 @@ def dump_to_jsonl(conn) -> None:
                 + "\n"
             )
     tmp_ai.replace(AI_CACHE_FILE)
-
-    # Merge searx_cache của DB hiện tại vào file searx_cache.jsonl dùng chung toàn cục
-    merged_searx: dict[str, dict] = {}
-    if SEARX_CACHE_FILE.exists():
-        with SEARX_CACHE_FILE.open("r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                item = json.loads(line)
-                merged_searx[item["pkg"]] = item
-
-    db_searx_rows = conn.execute(
-        "SELECT pkg, query, snippets, fetched_at FROM searx_cache ORDER BY pkg"
-    ).fetchall()
-    for r in db_searx_rows:
-        merged_searx[r["pkg"]] = {
-            "pkg": r["pkg"],
-            "query": r["query"],
-            "snippets": r["snippets"],
-            "fetched_at": r["fetched_at"],
-        }
-
-    tmp_searx = SEARX_CACHE_FILE.with_suffix(".jsonl.tmp")
-    with tmp_searx.open("w", encoding="utf-8", newline="\n") as f:
-        for pkg in sorted(merged_searx):
-            f.write(json.dumps(merged_searx[pkg], ensure_ascii=False) + "\n")
-    tmp_searx.replace(SEARX_CACHE_FILE)
-
-    rel_ai = AI_CACHE_FILE.relative_to(ROOT_DIR) if AI_CACHE_FILE.is_relative_to(ROOT_DIR) else AI_CACHE_FILE
-    rel_searx = SEARX_CACHE_FILE.relative_to(ROOT_DIR) if SEARX_CACHE_FILE.is_relative_to(ROOT_DIR) else SEARX_CACHE_FILE
-    print(
-        f"Đã dump cache: {len(ai_rows)} gói AI -> {rel_ai}, "
-        f"{len(merged_searx)} searx (merged) -> {rel_searx}"
-    )
+    print(f"Dumped {len(ai_rows)} AI tag records -> {AI_CACHE_FILE.name}")
 
 
 def build_json_schema(valid_tags: list[str], allow_search: bool, allow_drop: bool = True) -> dict:
     item_props: dict = {
-        "pkg": {"type": "string"},
+        "name": {"type": "string"},
         "repo_id": {"type": "string"},
         "tags": {
             "type": "array",
@@ -253,14 +194,13 @@ def build_json_schema(valid_tags: list[str], allow_search: bool, allow_drop: boo
             "maxItems": 10,
         },
     }
-    required = ["pkg", "repo_id", "tags"]
+    required = ["name", "repo_id", "tags"]
     if allow_drop:
         item_props["drop"] = {"type": "boolean"}
         required.append("drop")
     if allow_search:
-        item_props["need_search"] = {"type": "boolean"}
-        required.append("need_search")
-
+        item_props["search_query"] = {"type": "string"}
+        required.append("search_query")
     return {
         "name": "package_tagging_batch",
         "strict": True,
@@ -283,94 +223,61 @@ def build_json_schema(valid_tags: list[str], allow_search: bool, allow_drop: boo
     }
 
 
-def build_system_prompt(taxonomy_tags: dict[str, str], allow_search: bool, allow_drop: bool = True) -> str:
+def build_system_prompt(
+    cfg: dict,
+    taxonomy_tags: dict[str, str],
+    scope: str,
+    allow_search: bool,
+    allow_drop: bool = True,
+) -> str:
     tag_lines = "\n".join(f"- {k}: {v}" for k, v in taxonomy_tags.items())
-    extra_rule = (
-        "- Set `need_search: true` ONLY if the package name and description are too vague/ambiguous to classify (set `tags: []`).\n"
-        if allow_search
-        else "- Web search snippets are provided. Decide the final ordered `tags` now.\n"
-    )
-    if allow_drop:
-        drop_rule = (
-            "- For every kept package (`drop: false`), assign ALL genuinely relevant tags (typically 3 to 8 tags; up to 10 for multi-purpose suites, fewer for single-purpose tools). Do NOT pad with weakly related tags.\n"
-            "- Set `drop: true` (and `tags: []`) ONLY for internal runtime libraries, low-level dependencies, or obsolete stubs users never install manually.\n"
-        )
-        ex_suffix = ", drop: false"
-    else:
-        drop_rule = (
-            "- KEEP every package (NEVER drop). Assign ALL genuinely relevant tags (typically 2 to 8 tags; at least 1 tag when `need_search` is false or omitted). Do NOT pad with weakly related tags.\n"
-        )
-        ex_suffix = ""
-    return (
-        "You classify Linux packages for a ranked tag-based search engine.\n"
-        "Allowed tags (use ONLY exact keys from this list, NEVER repeat a tag within the same package):\n"
-        f"{tag_lines}\n\n"
-        "Tagging & Priority Ordering Rules:\n"
-        "- Return one item per input package echoing the EXACT `pkg` and `repo_id` from input.\n"
-        f"{drop_rule}"
-        "- STRICT ORDERING (most important first, least important last) — search ranking depends on tag position:\n"
-        "  1. Positions 1-2 (Core identity): the most specific tag(s) describing what the package primarily IS.\n"
-        "  2. Positions 3-4 (Broader domain & interface/role): parent category and how it is used (e.g. `cli`, `tui`, `gui`, `daemon`, `viewer`, `player`).\n"
-        "  3. Positions 5+ (Secondary capabilities): additional features, supported formats, or related workflows.\n"
-        "- Keep all CLI tools, GUI/TUI apps, shells, compilers, drivers, codecs, daemons, and dev utilities.\n"
-        f"{extra_rule}\n"
-        "Examples (note the strict primary -> secondary ordering):\n"
-        f'- git ("Git Tree History Storage Tool") -> tags: ["vcs", "dev", "cli", "sync", "net"]{ex_suffix}\n'
-        f'- bash ("GNU Bourne Again Shell") -> tags: ["shell", "cli", "sys", "dev"]{ex_suffix}\n'
-        f'- ffmpeg6 ("Decoding, encoding and streaming software") -> tags: ["video", "audio", "media", "codec", "cli", "record", "image"]{ex_suffix}\n'
-        f'- mpv ("Video player based on MPlayer/mplayer2") -> tags: ["video", "player", "media", "gui", "audio", "cli"]{ex_suffix}\n'
-        f'- ca-certificates ("Common CA certificates for SSL/TLS") -> tags: ["crypto", "security", "net", "sys"]{ex_suffix}\n'
-        "Output strict JSON matching the schema."
-    )
-
-
-def build_auto_review_prompt(taxonomy_tags: dict[str, str], allow_search: bool, allow_drop: bool = True) -> str:
-    tag_lines = "\n".join(f"- {k}: {v}" for k, v in taxonomy_tags.items())
-    extra_rule = (
-        "- Set `need_search: true` ONLY if the package is too vague to judge (keep `tags: []`).\n"
-        if allow_search
-        else "- Web search snippets are provided. Decide the final ordered `tags` now.\n"
-    )
+    role = cfg.get("system_role") or "You classify Linux packages for a ranked tag-based search engine."
+    if scope == "auto":
+        role += "\nReview packages that already have heuristic seed_tags: keep accurate seeds, add missing tags, and reorder by importance."
     drop_rule = (
-        "- Set `drop: true` (and `tags: []`) ONLY when the package is genuinely low-value for manual installation: "
-        "e.g. `*-devel` headers for obscure/internal low-level libraries (like X11 proto/internal glue), "
-        "obsolete/transitional stubs, or internal sub-packages.\n"
+        "- Set `drop: true` (and `tags: []`) ONLY for internal runtime libraries, obsolete stubs, or low-value sub-packages."
         if allow_drop
-        else "- KEEP every package (NEVER drop). Always return at least 1 relevant tag.\n"
+        else "- KEEP every package (`drop` is disabled). Assign at least 1 relevant tag."
     )
-    return (
-        "You review and enrich Linux packages that already received heuristic `seed_tags`.\n"
-        "Allowed tags (use ONLY exact keys from this list, NEVER repeat a tag):\n"
-        f"{tag_lines}\n\n"
-        "Review & Enrichment Rules:\n"
-        "- Return one item per input package echoing the EXACT `pkg` and `repo_id` from input.\n"
-        "- `seed_tags` are verified baseline hints from naming rules. For kept packages, "
-        "KEEP all accurate `seed_tags` (especially `devel`, `i18n`, `font`, `theme`, `ocr`), "
-        "ADD missing domain/interface/role tags (typically 3 to 8 tags total), and REORDER from most important to least important:\n"
-        "  1. Positions 1-2: Core identity / domain (what the package is about).\n"
-        "  2. Positions 3-4: Parent category, interface/role, or `devel`/`i18n` qualifier.\n"
-        "  3. Positions 5+: Secondary capabilities or related workflows.\n"
-        f"{drop_rule}"
-        "- KEEP `*-devel` headers for major frameworks/libs developers actively build against "
-        "(e.g. openssl, sqlite, gtk, qt, sdl, curl, python, llvm), plus all user-facing fonts, themes, drivers, VM tools, editors, and app/OCR language packs.\n"
-        "- NEVER add `vi` unless `vi` is already in `seed_tags` OR the package name/description explicitly mentions Vietnamese (e.g., `vi`, `viet`, `vietnamese`, `telex`, `vni`, `unikey`, `bamboo`). Non-English scripts like Arabic, Hebrew, CJK, or Cyrillic use `i18n`, NOT `vi`.\n"
-        f"{extra_rule}\n"
-        "Examples:\n"
-        '- gtk+3-devel (seed_tags: ["dev", "devel"]) -> tags: ["toolkit", "devel", "dev", "gui", "desktop"]\n'
-        '- openssl-devel (seed_tags: ["dev", "devel"]) -> tags: ["crypto", "security", "devel", "dev", "net"]\n'
-        '- libreoffice-i18n-vi (seed_tags: ["i18n", "vi", "office"]) -> tags: ["office", "i18n", "vi", "doc", "gui"]\n'
-        '- amiri-font (seed_tags: ["font"]) -> tags: ["font", "i18n", "text", "gui"]\n'
-        "Output strict JSON matching the schema."
+    search_rule = (
+        "- `search_query`: leave \"\" if you already know the package or if `cached_search` is sufficient. "
+        "Return a 3-8 word ENGLISH query to fetch new facts (or repeat a cached query verbatim to force refresh)."
+        if allow_search
+        else "- `search_context` snippets are provided. Decide the final ordered `tags` now."
     )
+    lines = [
+        role,
+        "Allowed tags (exact keys only):",
+        tag_lines,
+        "",
+        "Rules:",
+        *[f"- {g}" for g in cfg.get("guidelines", [])],
+        drop_rule,
+        search_rule,
+        "Output strict JSON matching the schema.",
+    ]
+    return "\n".join(lines)
 
-def parse_llm_json(content: str) -> list[dict]:
-    text = content.strip()
-    if text.startswith("```"):
-        lines = text.splitlines()
-        if len(lines) >= 3:
-            text = "\n".join(lines[1:-1]).strip()
-    data = json.loads(text)
-    return data.get("results", [])
+
+def _format_tag_shot(shot: dict, include_search: bool, include_context: bool) -> str:
+    inp: dict = {
+        "name": shot.get("name") or shot.get("pkg", ""),
+        "repo_id": shot.get("repo_id", "void"),
+        "desc": shot.get("desc", ""),
+    }
+    if shot.get("cached_search"):
+        inp["cached_search"] = shot["cached_search"]
+    if include_context and shot.get("search_context"):
+        inp["search_context"] = shot["search_context"]
+    out: dict = {
+        "name": inp["name"],
+        "repo_id": inp["repo_id"],
+        "tags": shot.get("out_tags", []),
+        "drop": bool(shot.get("out_drop", False)),
+    }
+    if include_search:
+        out["search_query"] = shot.get("out_search_query", "")
+    return json.dumps({"input": inp, "output": out}, ensure_ascii=False)
 
 
 def call_lmstudio_batch(
@@ -378,352 +285,152 @@ def call_lmstudio_batch(
     base_url: str,
     model: str,
     system_prompt: str,
+    user_text: str,
     schema: dict,
-    batch_payload: list[dict],
     timeout: float,
     reasoning_effort: str = "",
-) -> tuple[list[dict], float]:
-    t0 = time.perf_counter()
-    payload = {
+) -> list[dict]:
+    payload: dict = {
         "model": model,
         "temperature": 0.1,
         "messages": [
             {"role": "system", "content": system_prompt},
-            {
-                "role": "user",
-                "content": "Classify these Void Linux packages:\n"
-                + json.dumps(batch_payload, ensure_ascii=False, indent=1),
-            },
+            {"role": "user", "content": user_text},
         ],
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": schema,
-        },
+        "response_format": {"type": "json_schema", "json_schema": schema},
     }
     if reasoning_effort:
         payload["reasoning_effort"] = reasoning_effort
-    resp = client.post(
-        f"{base_url}/v1/chat/completions",
-        json=payload,
-        timeout=timeout,
-    )
+    resp = client.post(f"{base_url}/v1/chat/completions", json=payload, timeout=timeout)
     if resp.is_error:
         raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:500]}")
-    content = resp.json()["choices"][0]["message"]["content"]
-    return parse_llm_json(content), time.perf_counter() - t0
-
-
-def run_searx_search(cmd: str, pkg: str, limit: int) -> tuple[str, str | None]:
-    query = f"{pkg} linux package"
-    try:
-        proc = subprocess.run(
-            [cmd, query, str(limit)],
-            capture_output=True,
-            text=True,
-            timeout=25,
-        )
-    except FileNotFoundError:
-        print(f"Không tìm thấy lệnh '{cmd}' trong PATH!", file=sys.stderr)
-        return query, None
-    except subprocess.TimeoutExpired:
-        print(f"  [searx] Timeout khi tìm '{pkg}'")
-        return query, None
-
-    if proc.returncode != 0:
-        print(f"  [searx] Lỗi mã {proc.returncode} cho '{pkg}': {proc.stderr.strip()[:120]}")
-        return query, None
-
-    return query, proc.stdout.strip()[:1400]
-
-
-def run_searx_search(
-    searx_client: httpx.Client,
-    searx_url: str,
-    pkg: str,
-    limit: int,
-    language: str,
-    engines: str = "",
-) -> tuple[str, str | None]:
-    queries = (f"{pkg} linux package", f"{pkg} software")
-    for idx, query in enumerate(queries):
-        try:
-            snippets, unresponsive = query_searx_api(
-                searx_client, searx_url, query, limit, language, engines=engines
-            )
-        except httpx.ConnectError:
-            # Ném thẳng ra ngoài để dừng ngay Pha B nếu dịch vụ SearXNG chưa bật
-            raise
-        except Exception as exc:
-            print(f"  [searx] Lỗi API ({query}): {exc}", file=sys.stderr)
-            continue
-
-        if snippets:
-            return query, snippets
-
-        if unresponsive and idx == len(queries) - 1:
-            engines = ", ".join(
-                str(u[0]) if isinstance(u, list) and u else str(u)
-                for u in unresponsive[:4]
-            )
-            print(f"  [searx] Rỗng cho '{pkg}' (engine lỗi: {engines})")
-
-    return queries[0], None
-
-
-def get_or_fetch_snippets(
-    conn,
-    searx_client: httpx.Client,
-    searx_url: str,
-    pkg: str,
-    limit: int,
-    language: str,
-    delay: float,
-    engines: str = "",
-) -> tuple[str | None, bool]:
-    """Trả về (snippets, from_cache)."""
-    row = conn.execute("SELECT snippets FROM searx_cache WHERE pkg = ?", (pkg,)).fetchone()
-    if row is not None and row["snippets"].strip():
-        return row["snippets"], True
-
-    query, snippets = run_searx_search(
-        searx_client, searx_url, pkg, limit, language, engines=engines
-    )
-    if delay > 0:
-        time.sleep(delay)
-
-    if not snippets:
-        return None, False
-
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    with conn:
-        conn.execute(
-            "INSERT OR REPLACE INTO searx_cache (pkg, query, snippets, fetched_at) VALUES (?, ?, ?, ?)",
-            (pkg, query, snippets, now),
-        )
-    return snippets, False
+    text = resp.json()["choices"][0]["message"]["content"].strip()
+    if text.startswith("```"):
+        lines = text.splitlines()
+        if len(lines) >= 3:
+            text = "\n".join(lines[1:-1]).strip()
+    return json.loads(text).get("results", [])
 
 
 def apply_batch_results(
-    conn,
-    results: list[dict],
-    sent_keys: set[tuple[str, str]],
+    conn: sqlite3.Connection,
+    batch_items: list[dict],
+    raw_results: object,
     valid_tags_set: set[str],
     model: str,
     allow_search: bool,
-    allow_drop: bool = True,
+    allow_drop: bool,
+    cache: SearxCache,
+    prefetcher: SearxPrefetcher | None,
 ) -> dict[str, int]:
     stats = {"done": 0, "dropped": 0, "need_search": 0, "invalid": 0}
+    mapped = map_results_by_key(batch_items, raw_results, name_field="name")
     updates = []
+    search_rows = []
 
-    for item in results:
-        pkg = item.get("pkg", "")
-        repo_id = item.get("repo_id", "")
-        key = (pkg, repo_id)
-        if key not in sent_keys:
+    for it in batch_items:
+        name = it["name"]
+        repo_id = it["repo_id"]
+        res = mapped.get((name, repo_id))
+        if res is None:
             stats["invalid"] += 1
             continue
 
-        if allow_search and item.get("need_search"):
-            updates.append(
-                {
-                    "tags": "",
-                    "ai_status": "need_search",
-                    "ai_model": model,
-                    "pkg": pkg,
-                    "repo_id": repo_id,
-                }
-            )
-            stats["need_search"] += 1
-            continue
+        if allow_search:
+            norm_q = normalize_query(str(res.get("search_query") or ""))
+            if norm_q:
+                force_refresh = cache.has_query(name, norm_q)
+                search_rows.append((name, repo_id, norm_q, "need_search"))
+                updates.append(
+                    {"tags": "", "ai_status": "need_search", "ai_model": model, "pkg": name, "repo_id": repo_id}
+                )
+                if prefetcher is not None:
+                    prefetcher.submit(name, norm_q, force_refresh=force_refresh)
+                stats["need_search"] += 1
+                continue
 
-        if allow_drop and item.get("drop"):
+        if allow_drop and res.get("drop"):
             updates.append(
-                {
-                    "tags": "",
-                    "ai_status": "ai_dropped",
-                    "ai_model": model,
-                    "pkg": pkg,
-                    "repo_id": repo_id,
-                }
+                {"tags": "", "ai_status": "ai_dropped", "ai_model": model, "pkg": name, "repo_id": repo_id}
             )
             stats["dropped"] += 1
             continue
 
         clean_tags = []
         seen = set()
-        for t in item.get("tags", []):
+        for t in res.get("tags", []):
             if t in valid_tags_set and t not in seen:
                 seen.add(t)
                 clean_tags.append(t)
-
         if not allow_drop and not clean_tags:
             stats["invalid"] += 1
             continue
 
         updates.append(
-            {
-                "tags": ",".join(clean_tags[:10]),
-                "ai_status": "done",
-                "ai_model": model,
-                "pkg": pkg,
-                "repo_id": repo_id,
-            }
+            {"tags": ",".join(clean_tags[:10]), "ai_status": "done", "ai_model": model, "pkg": name, "repo_id": repo_id}
         )
         stats["done"] += 1
 
     with conn:
-        conn.executemany(
-            """
-            UPDATE packages
-            SET
-                tags = CASE
-                    WHEN :ai_status = 'need_search' THEN tags
-                    WHEN :ai_status = 'ai_dropped' THEN ''
-                    WHEN :tags != '' THEN :tags
-                    ELSE tags
-                END,
-                tag_source = CASE
-                    WHEN :ai_status IN ('done', 'ai_dropped') THEN
-                        CASE WHEN route = 'auto' THEN 'auto+ai' ELSE 'ai' END
-                    ELSE tag_source
-                END,
-                ai_status = :ai_status,
-                ai_model = :ai_model
-            WHERE pkg = :pkg AND repo_id = :repo_id
-            """,
-            updates,
-        )
+        if updates:
+            conn.executemany(
+                """
+                UPDATE packages
+                SET
+                    tags = CASE
+                        WHEN :ai_status = 'need_search' THEN tags
+                        WHEN :ai_status = 'ai_dropped' THEN ''
+                        WHEN :tags != '' THEN :tags
+                        ELSE tags
+                    END,
+                    tag_source = CASE
+                        WHEN :ai_status IN ('done', 'ai_dropped') THEN
+                            CASE WHEN route = 'auto' THEN 'auto+ai' ELSE 'ai' END
+                        ELSE tag_source
+                    END,
+                    ai_status = :ai_status,
+                    ai_model = :ai_model
+                WHERE pkg = :pkg AND repo_id = :repo_id
+                """,
+                updates,
+            )
+        if search_rows:
+            conn.executemany(
+                """
+                INSERT OR REPLACE INTO search_queue (name, repo_id, query, status)
+                VALUES (?, ?, ?, ?)
+                """,
+                search_rows,
+            )
     return stats
 
 
-def run_batches_parallel(
-    conn,
-    client: httpx.Client,
-    batches: list[list[dict]],
-    base_url: str,
-    model: str,
-    sys_prompt: str,
-    schema: dict,
-    valid_tags_set: set[str],
-    timeout: float,
-    concurrency: int,
-    allow_search: bool,
-    label: str,
-    reasoning_effort: str = "",
-    allow_drop: bool = True,
-) -> None:
-    total_batches = len(batches)
-    if total_batches == 0:
-        return
-
-    batch_iter = iter(enumerate(batches, start=1))
-    in_flight: dict[Future, tuple[int, set[tuple[str, str]], int]] = {}
-
-    with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        try:
-            # Nạp tối đa `concurrency` batch vào đường ống cùng lúc
-            for _ in range(min(concurrency, total_batches)):
-                idx, payload = next(batch_iter)
-                fut = pool.submit(
-                    call_lmstudio_batch,
-                    client, base_url, model, sys_prompt, schema, payload, timeout, reasoning_effort,
-                )
-                in_flight[fut] = (idx, {(p["pkg"], p["repo_id"]) for p in payload}, len(payload))
-
-            while in_flight:
-                done_futs, _ = wait(in_flight.keys(), return_when=FIRST_COMPLETED)
-                for fut in done_futs:
-                    idx, sent_keys, n_pkgs = in_flight.pop(fut)
-                    try:
-                        results, dt = fut.result()
-                        st = apply_batch_results(
-                            conn,
-                            results,
-                            sent_keys,
-                            valid_tags_set,
-                            model,
-                            allow_search=allow_search,
-                            allow_drop=allow_drop,
-                        )
-                        extra = f" search={st['need_search']}" if allow_search else ""
-                        invalid_s = f" invalid={st['invalid']}" if st["invalid"] else ""
-                        print(
-                            f"  [{label} {idx}/{total_batches}] ({n_pkgs} gói, {dt:.1f}s): "
-                            f"done={st['done']} drop={st['dropped']}{extra}{invalid_s}",
-                            flush=True,
-                        )
-                    except Exception as exc:
-                        print(f"  [Lỗi {label} {idx}/{total_batches}] {exc}", file=sys.stderr, flush=True)
-
-                    # Đẩy ngay batch kế tiếp để giữ đủ `concurrency` slot luôn bận
-                    nxt = next(batch_iter, None)
-                    if nxt is not None:
-                        n_idx, n_payload = nxt
-                        n_fut = pool.submit(
-                            call_lmstudio_batch,
-                            client, base_url, model, sys_prompt, schema, n_payload, timeout, reasoning_effort,
-                        )
-                        in_flight[n_fut] = (n_idx, {(p["pkg"], p["repo_id"]) for p in n_payload}, len(n_payload))
-        except KeyboardInterrupt:
-            print("\nĐang hủy các batch chờ và lưu kết quả đã hoàn thành...")
-            for fut in in_flight:
-                fut.cancel()
-            raise
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Gắn tags AI qua LM Studio + searx-search")
-    parser.add_argument("--env", default=str(ROOT_DIR / "provider.env"), help="Đường dẫn file .env")
-    parser.add_argument("--limit", type=int, default=0, help="Giới hạn số gói phiên này (0 = tất cả)")
-    parser.add_argument("--batch-size", type=int, default=0, help="Ghi đè kích thước batch Pha A")
-    parser.add_argument("--concurrency", type=int, default=0, help="Ghi đè số request song song")
-    parser.add_argument("--skip-search", action="store_true", help="Bỏ qua Pha B (searx-search)")
-    parser.add_argument("--only-search", action="store_true", help="Chỉ chạy Pha B cho các gói need_search")
-    parser.add_argument("--rebuild", action="store_true", help="Tạo lại 04_ai_tagged.db từ 03 và nạp cache")
-    parser.add_argument(
-        "--scope",
-        choices=("ai", "auto", "all"),
-        default="ai",
-        help="Phạm vi chạy: ai (mặc định), auto (lọc & bổ sung gói auto-tag), hoặc all",
-    )
-    parser.add_argument(
-        "--distro",
-        default=DEFAULT_DISTRO,
-        help=f"Tên distro (mặc định: {DEFAULT_DISTRO})",
-    )
-    parser.add_argument(
-        "--catalog",
-        default=DEFAULT_CATALOG,
-        help=f"Tên catalog cần xử lý (mặc định: {DEFAULT_CATALOG} -> build/<distro>/<catalog>/)",
-    )
-    parser.add_argument(
-        "--no-drop",
-        action="store_true",
-        help="Không cho AI drop gói (ép gắn tối thiểu 1 tag cho mọi gói, hợp cho void-community)",
-    )
-    parser.add_argument(
-        "--searx-delay",
-        type=float,
-        default=0.0,
-        help="Ghi đè SEARX_DELAY (giây) giữa các lượt tìm kiếm SearXNG",
-    )
-    parser.add_argument(
-        "--searx-engines",
-        default="",
-        help="Ghi đè SEARX_ENGINES (danh sách engine cách nhau bởi dấu phẩy)",
-    )
+    parser = argparse.ArgumentParser(description="AI package tagging (A/B parallel + unified SearXNG prefetch)")
+    parser.add_argument("--env", default=str(ROOT_DIR / "provider.env"))
+    parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--batch-size", type=int, default=0)
+    parser.add_argument("--concurrency", type=int, default=0)
+    parser.add_argument("--skip-search", action="store_true")
+    parser.add_argument("--only-search", action="store_true")
+    parser.add_argument("--rebuild", action="store_true")
+    parser.add_argument("--scope", choices=("ai", "auto", "all"), default="ai")
+    parser.add_argument("--distro", default=DEFAULT_DISTRO)
+    parser.add_argument("--catalog", default=DEFAULT_CATALOG)
+    parser.add_argument("--no-drop", action="store_true")
+    parser.add_argument("--prompt-config", type=Path, default=None)
+    parser.add_argument("--searx-delay", type=float, default=0.0)
+    parser.add_argument("--searx-engines", default="")
     args = parser.parse_args()
 
-    global DB_03_AUTO_TAGGED, DB_04_AI_TAGGED, AI_CACHE_FILE, SEARX_CACHE_FILE
+    global DB_03_AUTO_TAGGED, DB_04_AI_TAGGED, AI_CACHE_FILE
     paths = resolve_catalog_paths(args.distro, args.catalog)
     DB_03_AUTO_TAGGED = paths.db_03_auto_tagged
     DB_04_AI_TAGGED = paths.db_04_ai_tagged
     AI_CACHE_FILE = paths.ai_cache_file
-    SEARX_CACHE_FILE = paths.searx_cache_file
     allow_drop = not args.no_drop
 
     load_env_file(Path(args.env))
-
     base_url = os.environ.get("LMSTUDIO_URL", "").rstrip("/")
     model = os.environ.get("LMSTUDIO_MODEL", "")
     api_key = os.environ.get("LMSTUDIO_API_KEY", "")
@@ -742,25 +449,36 @@ def main() -> None:
     scopes = ["ai", "auto"] if args.scope == "all" else [args.scope]
 
     if not base_url or not model:
-        print("Thiếu LMSTUDIO_URL hoặc LMSTUDIO_MODEL trong provider.env!", file=sys.stderr)
+        print("Missing LMSTUDIO_URL or LMSTUDIO_MODEL in provider.env!", file=sys.stderr)
         sys.exit(1)
 
+    prompt_path = args.prompt_config or DEFAULT_PROMPT_CONFIG
+    prompt_cfg = load_prompt_config(prompt_path, taxonomy_path=DEFAULT_TAXONOMY)
     taxonomy = load_toml("taxonomy.toml")["tags"]
     valid_tags = list(taxonomy.keys())
     valid_tags_set = set(valid_tags)
+    shots = list(prompt_cfg.get("examples", []))
 
     conn = ensure_db(rebuild=args.rebuild)
+    searx_cache = SearxCache(SEARX_CACHE_FILE)
+    prefetcher: SearxPrefetcher | None = None
+    if not args.skip_search:
+        prefetcher = SearxPrefetcher(
+            cache=searx_cache,
+            searx_url=searx_url,
+            limit=searx_limit,
+            language=searx_lang,
+            delay=searx_delay,
+            engines=searx_engines,
+        )
 
-    limits = httpx.Limits(
-        max_connections=concurrency + 2,
-        max_keepalive_connections=concurrency + 2,
-    )
-
+    limits = httpx.Limits(max_connections=concurrency + 2, max_keepalive_connections=concurrency + 2)
     try:
         with httpx.Client(headers=build_headers(api_key), limits=limits) as client:
             model = ensure_model_loaded(client, base_url, model, ctx_len, autoload)
+            if prefetcher is not None:
+                prefetcher.start()
 
-            # ==================== PHA A: GẮN TAG / REVIEW ====================
             if not args.only_search:
                 for scope in scopes:
                     sql = """
@@ -773,165 +491,146 @@ def main() -> None:
                     if args.limit > 0:
                         sql += " LIMIT ?"
                         params.append(int(args.limit))
-
                     pending = conn.execute(sql, params).fetchall()
                     if not pending:
-                        print(f"\n[Pha A - {scope}] Không còn gói pending.")
+                        print(f"\n[Phase A - {scope}] No pending packages.")
                         continue
 
-                    print(
-                        f"\n[Pha A - {scope}] Cần xử lý {len(pending)} gói "
-                        f"(batch={batch_size}, concurrency={concurrency}, model={model}, allow_drop={allow_drop})"
-                    )
-
-                    batches_a = []
+                    print(f"\n[Phase A - {scope}] Processing {len(pending)} packages (batch={batch_size}, concurrency={concurrency})")
+                    batches_a: list[list[dict]] = []
                     for i in range(0, len(pending), batch_size):
                         chunk = []
                         for r in pending[i : i + batch_size]:
-                            entry = {
-                                "pkg": r["pkg"],
+                            item: dict = {
+                                "name": r["pkg"],
                                 "repo_id": r["repo_id"],
                                 "desc": r["short_desc"],
-                                "homepage": r["homepage"],
-                                "build_style": r["build_style"],
                             }
                             if scope == "auto" and r["tags"]:
-                                entry["seed_tags"] = [
-                                    t for t in r["tags"].split(",") if t
+                                item["seed_tags"] = [t for t in r["tags"].split(",") if t]
+                            cached = searx_cache.list_for_name(r["pkg"])
+                            if cached:
+                                item["cached_search"] = [
+                                    {"query": c["query"], "snippets": clean_snippets(c["snippets"], r["pkg"], max_blocks=2, searx_lang=searx_lang)}
+                                    for c in cached[:2]
                                 ]
-                            chunk.append(entry)
+                            chunk.append(item)
                         batches_a.append(chunk)
 
-                    prompt_fn = (
-                        build_auto_review_prompt
-                        if scope == "auto"
-                        else build_system_prompt
-                    )
+                    sys_prompt = build_system_prompt(prompt_cfg, taxonomy, scope, allow_search=True, allow_drop=allow_drop)
+                    schema = build_json_schema(valid_tags, allow_search=True, allow_drop=allow_drop)
+
                     run_batches_parallel(
-                        conn=conn,
-                        client=client,
                         batches=batches_a,
-                        base_url=base_url,
-                        model=model,
-                        sys_prompt=prompt_fn(taxonomy, allow_search=True, allow_drop=allow_drop),
-                        schema=build_json_schema(valid_tags, allow_search=True, allow_drop=allow_drop),
-                        valid_tags_set=valid_tags_set,
-                        timeout=timeout,
+                        call_fn=lambda payload, sp=sys_prompt, sc=schema: call_lmstudio_batch(
+                            client,
+                            base_url,
+                            model,
+                            sp,
+                            build_user_text(prompt_cfg, shots, payload, _format_tag_shot, allow_search=True),
+                            sc,
+                            timeout,
+                            reasoning_effort,
+                        ),
+                        on_batch=lambda idx, total, payload, raw, dt: print(
+                            f"  [PhaseA-{scope} {idx}/{total}] ({len(payload)} pkgs, {dt:.1f}s): "
+                            + str(
+                                apply_batch_results(
+                                    conn, payload, raw, valid_tags_set, model,
+                                    allow_search=True, allow_drop=allow_drop,
+                                    cache=searx_cache, prefetcher=prefetcher,
+                                )
+                            ),
+                            flush=True,
+                        ),
                         concurrency=concurrency,
-                        allow_search=True,
-                        label=f"Batch-{scope}",
-                        reasoning_effort=reasoning_effort,
-                        allow_drop=allow_drop,
+                        label=f"PhaseA-{scope}",
                     )
 
-            # --- PHA B: Chạy searx-search nội bộ rồi gửi LM Studio song song ---
+            if prefetcher is not None:
+                t_wait = time.perf_counter()
+                prefetcher.stop_and_wait()
+                print(f"[SearxPrefetcher] drained in {time.perf_counter() - t_wait:.1f}s (cache={len(searx_cache)})")
+
             if not args.skip_search:
                 for scope in scopes:
-                    sql_b = """
-                        SELECT pkg, repo_id, short_desc, homepage, tags
-                        FROM packages
-                        WHERE route = ? AND ai_status = 'need_search'
-                        ORDER BY pkg ASC, repo_id ASC
-                    """
-                    params_b: list = [scope]
-                    if args.limit > 0:
-                        sql_b += " LIMIT ?"
-                        params_b.append(int(args.limit))
-                    need_search_rows = conn.execute(sql_b, params_b).fetchall()
-
-                    if not need_search_rows:
-                        print(f"\n[Pha B - {scope}] Không có gói nào đang chờ search.")
+                    rows_b = conn.execute(
+                        """
+                        SELECT p.pkg, p.repo_id, p.short_desc, p.tags, sq.query
+                        FROM packages p
+                        LEFT JOIN search_queue sq ON sq.name = p.pkg AND sq.repo_id = p.repo_id
+                        WHERE p.route = ? AND p.ai_status = 'need_search'
+                        ORDER BY p.pkg ASC, p.repo_id ASC
+                        """,
+                        (scope,),
+                    ).fetchall()
+                    if not rows_b:
+                        print(f"\n[Phase B - {scope}] No packages waiting for search.")
                         continue
 
-                    print(
-                        f"\n[Pha B - {scope}] Có {len(need_search_rows)} gói cần tra cứu qua {searx_url}"
-                    )
                     enriched: list[dict] = []
-                    consecutive_fails = 0
-                    total_s = len(need_search_rows)
-
-                    with httpx.Client(headers={"Accept": "application/json"}) as searx_client:
-                        for idx, r in enumerate(need_search_rows, start=1):
-                            try:
-                                snippets, from_cache = get_or_fetch_snippets(
-                                    conn,
-                                    searx_client,
-                                    searx_url,
-                                    r["pkg"],
-                                    searx_limit,
-                                    searx_lang,
-                                    searx_delay,
-                                    engines=searx_engines,
-                                )
-                            except httpx.ConnectError:
-                                print(
-                                    f"  [searx] Không kết nối được tới {searx_url}. "
-                                    "Kiểm tra dịch vụ SearXNG local đã chạy chưa.",
-                                    file=sys.stderr,
-                                )
-                                break
-
-                            if not snippets:
-                                consecutive_fails += 1
-                                print(
-                                    f"  [searx {idx}/{total_s}] {r['pkg']} -> trống/lỗi ({consecutive_fails})"
-                                )
-                                if consecutive_fails >= 5:
-                                    print(
-                                        "  [searx] Lỗi/rỗng 5 lần liên tiếp, dừng thu thập để tránh rate-limit."
-                                    )
-                                    break
-                                continue
-
-                            consecutive_fails = 0
-                            src = "cache" if from_cache else "live"
-                            print(
-                                f"  [searx {idx}/{total_s}] {r['pkg']} -> {len(snippets)} ký tự ({src})"
-                            )
-                            entry: dict = {
-                                "pkg": r["pkg"],
-                                "repo_id": r["repo_id"],
-                                "desc": r["short_desc"],
-                                "homepage": r["homepage"],
-                                "web_snippets": snippets,
-                            }
-                            if scope == "auto" and r["tags"]:
-                                entry["seed_tags"] = [
-                                    t for t in r["tags"].split(",") if t
-                                ]
-                            enriched.append(entry)
+                    for r in rows_b:
+                        q = (r["query"] or "").strip()
+                        raw_snip = ""
+                        if prefetcher is not None and q:
+                            res_snip = prefetcher.get_result(r["pkg"], q)
+                            if res_snip is not None:
+                                raw_snip = res_snip
+                        if not raw_snip and q:
+                            raw_snip = clean_snippets(searx_cache.get(r["pkg"], q) or "", r["pkg"], searx_lang=searx_lang)
+                        if not raw_snip:
+                            continue
+                        item_b: dict = {
+                            "name": r["pkg"],
+                            "repo_id": r["repo_id"],
+                            "desc": r["short_desc"],
+                            "search_context": raw_snip,
+                        }
+                        if scope == "auto" and r["tags"]:
+                            item_b["seed_tags"] = [t for t in r["tags"].split(",") if t]
+                        enriched.append(item_b)
 
                     if not enriched:
+                        print(f"\n[Phase B - {scope}] No snippets available.")
                         continue
 
-                    batches_b = [
-                        enriched[i : i + search_batch_size]
-                        for i in range(0, len(enriched), search_batch_size)
-                    ]
-                    prompt_fn = (
-                        build_auto_review_prompt
-                        if scope == "auto"
-                        else build_system_prompt
-                    )
+                    print(f"\n[Phase B - {scope}] Finalizing {len(enriched)} packages with search_context")
+                    batches_b = [enriched[i : i + search_batch_size] for i in range(0, len(enriched), search_batch_size)]
+                    sys_prompt_b = build_system_prompt(prompt_cfg, taxonomy, scope, allow_search=False, allow_drop=allow_drop)
+                    schema_b = build_json_schema(valid_tags, allow_search=False, allow_drop=allow_drop)
+
                     run_batches_parallel(
-                        conn=conn,
-                        client=client,
                         batches=batches_b,
-                        base_url=base_url,
-                        model=model,
-                        sys_prompt=prompt_fn(taxonomy, allow_search=False, allow_drop=allow_drop),
-                        schema=build_json_schema(valid_tags, allow_search=False, allow_drop=allow_drop),
-                        valid_tags_set=valid_tags_set,
-                        timeout=timeout,
+                        call_fn=lambda payload, sp=sys_prompt_b, sc=schema_b: call_lmstudio_batch(
+                            client,
+                            base_url,
+                            model,
+                            sp,
+                            build_user_text(prompt_cfg, shots, payload, _format_tag_shot, allow_search=False),
+                            sc,
+                            timeout,
+                            reasoning_effort,
+                        ),
+                        on_batch=lambda idx, total, payload, raw, dt: print(
+                            f"  [PhaseB-{scope} {idx}/{total}] ({len(payload)} pkgs, {dt:.1f}s): "
+                            + str(
+                                apply_batch_results(
+                                    conn, payload, raw, valid_tags_set, model,
+                                    allow_search=False, allow_drop=allow_drop,
+                                    cache=searx_cache, prefetcher=None,
+                                )
+                            ),
+                            flush=True,
+                        ),
                         concurrency=concurrency,
-                        allow_search=False,
-                        label=f"Search-{scope}",
-                        reasoning_effort=reasoning_effort,
-                        allow_drop=allow_drop,
+                        label=f"PhaseB-{scope}",
                     )
     except KeyboardInterrupt:
-        print("Đã dừng an toàn bằng Ctrl+C.")
+        print("Stopped safely via Ctrl+C.")
     finally:
+        if prefetcher is not None:
+            prefetcher.stop_and_wait()
+        searx_cache.flush()
         dump_to_jsonl(conn)
         conn.close()
 

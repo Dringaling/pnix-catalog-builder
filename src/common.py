@@ -63,7 +63,7 @@ def resolve_catalog_paths(
 
 PROFILES_CATALOG_DIR = ROOT_DIR.parent / "pnix-profiles" / "catalog"
 DEFAULT_LANG = "vi"
-OVERLAY_SEARX_CACHE_FILE = CACHE_DIR / "overlay_desc_searx.jsonl"
+OVERLAY_SEARX_CACHE_FILE = SEARX_CACHE_FILE
 
 
 @dataclass(frozen=True)
@@ -80,7 +80,7 @@ class OverlayPaths:
 
 
 def resolve_overlay_paths(distro: str = DEFAULT_DISTRO, lang: str = DEFAULT_LANG) -> OverlayPaths:
-    name = f"{distro}-desc-override.tsv"
+    name = f"{distro}-overlay.tsv"
     profiles_dir = PROFILES_CATALOG_DIR / distro
     return OverlayPaths(
         distro=distro,
@@ -90,7 +90,7 @@ def resolve_overlay_paths(distro: str = DEFAULT_DISTRO, lang: str = DEFAULT_LANG
         override_file=profiles_dir / "lang" / lang / name,
         db_file=BUILD_DIR / distro / lang / "06_overlay_desc.db",
         cache_file=CACHE_DIR / distro / lang / "overlay_desc.jsonl",
-        searx_cache_file=OVERLAY_SEARX_CACHE_FILE,
+        searx_cache_file=SEARX_CACHE_FILE,
         dist_file=DIST_DIR / distro / lang / name,
     )
 

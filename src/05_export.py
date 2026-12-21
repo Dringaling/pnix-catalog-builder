@@ -16,7 +16,7 @@ from common import DEFAULT_CATALOG, DEFAULT_DISTRO, ROOT_DIR, resolve_catalog_pa
 ROOT = ROOT_DIR
 DEFAULT_TAXONOMY = ROOT / "config" / "taxonomy.toml"
 
-TSV_HEADER = ("pkg", "desc", "repo_id", "tags", "repo_url", "long_desc")
+TSV_HEADER = ("name", "repo_id", "desc", "note", "tags", "repo_url", "long_desc")
 CTRL_RE = re.compile(r"[\x00-\x1f\x7f]+")
 
 
@@ -146,6 +146,7 @@ def main() -> int:
 
         has_ai_status = "ai_status" in db_cols
         has_tag_source = "tag_source" in db_cols
+        has_note = "note" in db_cols
         has_long_desc = "long_desc" in db_cols
         has_repo_id = "repo_id" in db_cols
         has_repo_url = "repo_url" in db_cols
@@ -155,6 +156,8 @@ def main() -> int:
             select_cols.append("ai_status")
         if has_tag_source:
             select_cols.append("tag_source")
+        if has_note:
+            select_cols.append("note")
         if has_long_desc:
             select_cols.append("long_desc")
         if has_repo_id:
@@ -225,15 +228,17 @@ def main() -> int:
             skipped_empty_tags.append(pkg)
             continue
 
-        # 5. Xuất đúng 6 cột: pkg, desc, repo_id, tags, repo_url, long_desc
+        # 5. Export 7 columns: name, repo_id, desc, note, tags, repo_url, long_desc
         desc = sanitize_tsv_field(row["short_desc"])
+        note = sanitize_tsv_field(row["note"]) if has_note else ""
         long_desc = sanitize_tsv_field(row["long_desc"]) if has_long_desc else ""
         row_repo_id = sanitize_tsv_field(row["repo_id"]) if has_repo_id else ""
         row_repo_url = sanitize_tsv_field(row["repo_url"]) if has_repo_url else ""
         record = (
             pkg,
-            desc,
             row_repo_id or repo_id,
+            desc,
+            note,
             ",".join(clean_tags),
             row_repo_url or repo_url,
             long_desc,

@@ -972,6 +972,7 @@ def main() -> None:
     ap.add_argument("--no-search", action="store_true")
     ap.add_argument("--export-only", action="store_true")
     ap.add_argument("--no-sync-input", action="store_true")
+    ap.add_argument("--include-existing", action="store_true", help="Do not skip packages already present in overlay TSV")
     args = ap.parse_args()
 
     paths = resolve_overlay_paths(args.distro, args.lang)
@@ -982,7 +983,7 @@ def main() -> None:
         sync_inputs(args.distro, catalogs, paths.profiles_dir)
 
     override = fewshot.read_override(paths.override_file)
-    override_keys = {(r["scope"], r.get("repo_id", ""), r["name"]) for r in override}
+    override_keys = set() if args.include_existing else {(r["scope"], r.get("repo_id", ""), r["name"]) for r in override}
     conn = store.connect(paths.db_file)
 
     src_by_name: dict[str, dict] = {}
@@ -1003,7 +1004,7 @@ def main() -> None:
         run_llm(args, cfg, conn, paths, override, src_by_name)
 
     n_cache = store.dump_jsonl(conn, paths.cache_file)
-    n_out = store.export_tsv(conn, override, paths.dist_file, args.distro)
+    n_out = store.export_tsv(conn, [] if args.include_existing else override, paths.dist_file, args.distro)
     stats = dict(conn.execute("SELECT status, COUNT(*) FROM items GROUP BY status").fetchall())
     print(f"Cache {n_cache} dòng; xuất {n_out} dòng -> {paths.dist_file}")
     print(f"Thống kê: {stats}")

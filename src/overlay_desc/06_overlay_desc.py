@@ -249,6 +249,7 @@ class SearxPrefetcher:
                     snippets = searx.search_context(
                         cache, client, self._searx_url, q,
                         self._searx_limit, self._searx_lang, self._searx_delay, self._searx_engines,
+                        name=name,
                     )
                     sn_json = json.dumps(snippets, ensure_ascii=False) if snippets else ""
                     self._res_q.put((repo_id, name, desc_hash, sn_json, 1, ""))
@@ -626,10 +627,11 @@ def run_phase_a(
 
                         try:
                             desc, note = validate.validate_entry(entry, cfg, r["src_desc"])
+                            out_note = " ".join(str(entry.get("out_note") or "").replace("\t", " ").replace("\n", " ").split())
                             conn.execute(
-                                "UPDATE items SET status='done', desc=?, note=?, model=?, last_error='' "
+                                "UPDATE items SET status='done', desc=?, note=?, desc_overlay=?, note_overlay=?, out_note=?, model=?, last_error='' "
                                 "WHERE repo_id=? AND name=?",
-                                (desc, note, active, scope, r["name"]),
+                                (desc, note, desc, note, out_note, active, scope, r["name"]),
                             )
                             ok_count += 1
                         except ValueError as exc:
@@ -704,9 +706,9 @@ def run_phase_b(
             snippets = safe_load_snippets(r["snippets_json"])
             if not snippets and r["fallback_ok"]:
                 conn.execute(
-                    "UPDATE items SET status='done', desc=?, note=?, model=?, last_error='' "
+                    "UPDATE items SET status='done', desc=?, note=?, desc_overlay=?, note_overlay=?, model=?, last_error='' "
                     "WHERE repo_id=? AND name=?",
-                    (r["fallback_desc"], r["fallback_note"], active, r["repo_id"], r["name"]),
+                    (r["fallback_desc"], r["fallback_note"], r["fallback_desc"], r["fallback_note"], active, r["repo_id"], r["name"]),
                 )
                 conn.execute(
                     "DELETE FROM search_queue WHERE repo_id=? AND name=?",
@@ -767,10 +769,11 @@ def run_phase_b(
                             else:
                                 try:
                                     desc, note = validate.validate_entry(entry, cfg, r["src_desc"])
+                                    out_note = " ".join(str(entry.get("out_note") or "").replace("\t", " ").replace("\n", " ").split())
                                     conn.execute(
-                                        "UPDATE items SET status='done', desc=?, note=?, model=?, last_error='' "
+                                        "UPDATE items SET status='done', desc=?, note=?, desc_overlay=?, note_overlay=?, out_note=?, model=?, last_error='' "
                                         "WHERE repo_id=? AND name=?",
-                                        (desc, note, active, scope, r["name"]),
+                                        (desc, note, desc, note, out_note, active, scope, r["name"]),
                                     )
                                     conn.execute(
                                         "DELETE FROM search_queue WHERE repo_id=? AND name=?",
@@ -786,9 +789,9 @@ def run_phase_b(
                         full_err = f"Pha B: {err_msg}"
                         if final and r["fallback_ok"]:
                             conn.execute(
-                                "UPDATE items SET status='done', desc=?, note=?, model=?, last_error='' "
+                                "UPDATE items SET status='done', desc=?, note=?, desc_overlay=?, note_overlay=?, model=?, last_error='' "
                                 "WHERE repo_id=? AND name=?",
-                                (r["fallback_desc"], r["fallback_note"], active, scope, r["name"]),
+                                (r["fallback_desc"], r["fallback_note"], r["fallback_desc"], r["fallback_note"], active, scope, r["name"]),
                             )
                             conn.execute(
                                 "DELETE FROM search_queue WHERE repo_id=? AND name=?",
@@ -979,7 +982,7 @@ def main() -> None:
         sync_inputs(args.distro, catalogs, paths.profiles_dir)
 
     override = fewshot.read_override(paths.override_file)
-    override_keys = {(r["scope"], r["name"]) for r in override}
+    override_keys = {(r["scope"], r.get("repo_id", ""), r["name"]) for r in override}
     conn = store.connect(paths.db_file)
 
     src_by_name: dict[str, dict] = {}

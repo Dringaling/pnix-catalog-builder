@@ -1,7 +1,8 @@
-.PHONY: init extract 01 ingest-tsv classify 02 auto-tag 03 ai-tag 04 export 05 merge all audit clean-db
+.PHONY: overlay-desc init extract 01 ingest-tsv classify 02 auto-tag 03 ai-tag 04 export 05 merge all audit clean-db
 
 DISTRO ?= void
 CATALOG ?= void-official
+LANG_CODE ?= vi
 
 # Đồng bộ môi trường uv
 init:
@@ -39,6 +40,10 @@ export:
 # Merge dist/<distro>/<catalog>.tsv vào ../pnix-profiles/catalog/<distro>/<catalog>.tsv
 merge:
 	uv run python src/merge_to_profiles.py --distro $(DISTRO) --catalog $(CATALOG) $(ARGS)
+
+# Bước 06 (độc lập): Sinh overlay desc+note đa ngôn ngữ -> dist/<distro>/<lang>/<distro>-desc-override.tsv
+overlay-desc:
+	uv run python src/overlay_desc/06_overlay_desc.py --distro $(DISTRO) --lang $(LANG_CODE) $(ARGS)
 
 # Chạy tuần tự toàn bộ pipeline
 all:

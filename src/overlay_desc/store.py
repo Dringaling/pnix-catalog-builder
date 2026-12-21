@@ -1,3 +1,4 @@
+#store.py
 """SQLite + JSONL cache + export TSV cho overlay desc."""
 
 from __future__ import annotations
@@ -23,9 +24,25 @@ CREATE TABLE IF NOT EXISTS items (
     note         TEXT NOT NULL DEFAULT '',
     model        TEXT NOT NULL DEFAULT '',
     attempts     INTEGER NOT NULL DEFAULT 0,
+    last_error   TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (repo_id, name)
 );
 CREATE INDEX IF NOT EXISTS idx_items_status ON items(status);
+
+CREATE TABLE IF NOT EXISTS search_queue (
+    repo_id       TEXT NOT NULL,
+    name          TEXT NOT NULL,
+    desc_hash     TEXT NOT NULL,
+    search_query  TEXT NOT NULL DEFAULT '',
+    snippets_json TEXT NOT NULL DEFAULT '',
+    fetched       INTEGER NOT NULL DEFAULT 0,
+    fetch_error   TEXT NOT NULL DEFAULT '',
+    fallback_ok   INTEGER NOT NULL DEFAULT 0,
+    fallback_desc TEXT NOT NULL DEFAULT '',
+    fallback_note TEXT NOT NULL DEFAULT '',
+    attempts      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (repo_id, name)
+);
 """
 
 
@@ -45,6 +62,10 @@ def connect(path: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    cols = {row["name"] for row in conn.execute("PRAGMA table_info(items)").fetchall()}
+    if "last_error" not in cols:
+        with conn:
+            conn.execute("ALTER TABLE items ADD COLUMN last_error TEXT NOT NULL DEFAULT ''")
     return conn
 
 
@@ -96,7 +117,7 @@ def sync_items(
                 )
             elif skipped and old["status"] != "skipped_existing":
                 conn.execute(
-                    "UPDATE items SET status='skipped_existing' WHERE repo_id=? AND name=?",
+                    "UPDATE items SET status='skipped_existing', last_error='' WHERE repo_id=? AND name=?",
                     key,
                 )
         for key in set(existing) - seen:
@@ -113,7 +134,7 @@ def hydrate_from_jsonl(conn: sqlite3.Connection, path: Path) -> int:
                 continue
             it = json.loads(line)
             cur = conn.execute(
-                "UPDATE items SET status='done', desc=?, note=?, model=? "
+                "UPDATE items SET status='done', desc=?, note=?, model=?, last_error='' "
                 "WHERE repo_id=? AND name=? AND desc_hash=? AND status='pending'",
                 (it["desc"], it.get("note", ""), it.get("model", ""),
                  it["repo_id"], it["name"], it["desc_hash"]),
@@ -121,6 +142,22 @@ def hydrate_from_jsonl(conn: sqlite3.Connection, path: Path) -> int:
             restored += cur.rowcount
     return restored
 
+def cleanup_search_queue(conn: sqlite3.Connection) -> int:
+    """Dọn dòng search_queue mồ côi, đổi desc_hash hoặc đã done/pending/skipped_existing."""
+    with conn:
+        cur = conn.execute(
+            """
+            DELETE FROM search_queue
+            WHERE NOT EXISTS (
+                SELECT 1 FROM items
+                WHERE items.repo_id = search_queue.repo_id
+                  AND items.name = search_queue.name
+                  AND items.desc_hash = search_queue.desc_hash
+                  AND items.status IN ('need_search', 'failed')
+            )
+            """
+        )
+    return cur.rowcount
 
 def dump_jsonl(conn: sqlite3.Connection, path: Path) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)

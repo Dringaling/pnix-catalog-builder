@@ -78,6 +78,16 @@ out_desc_overlay = "Tệp gỡ lỗi (debug symbols) của libfoo"
 out_note_overlay = "Chỉ cần khi gỡ lỗi chương trình, người dùng thường không cần cài"
 out_note = "Only needed for debugging programs; regular users rarely need it"
 
+# When input `note` is already clear and useful, translate it into `note_overlay` and leave `out_note = ""`.
+[[examples]]
+name = "tmux"
+desc = "Terminal multiplexer"
+note = "Keeps sessions alive across dropped SSH connections"
+tags = "term,tui,cli"
+out_desc_overlay = "Công cụ giao diện terminal (TUI) cho phép quản lý nhiều phiên làm việc trong một cửa sổ"
+out_note_overlay = "Giữ phiên làm việc sống khi bị rớt kết nối SSH"
+out_note = ""
+
 # Phase A only (allow_search=True): detect vague/playful descriptions.
 [[search_examples]]
 name = "bat"

@@ -14,11 +14,14 @@ guidelines = [
   "Only return a short ENGLISH web search query (3-8 words) when the package is vague/ambiguous or existing cached_search is insufficient/junk.",
 ]
 
+# Input `tags` is intentionally empty (ai scope) or partial (auto scope seed_tags)
+# so examples demonstrate genuine tag discovery, enrichment, and priority ordering.
 [[examples]]
 name = "git"
 repo_id = "void"
 desc = "Git Tree History Storage Tool"
-tags = "vcs,dev,cli,sync,net"
+note = ""
+tags = ""
 out_tags = ["vcs", "dev", "cli", "sync", "net"]
 out_drop = false
 
@@ -26,7 +29,8 @@ out_drop = false
 name = "bash"
 repo_id = "void"
 desc = "GNU Bourne Again Shell"
-tags = "shell,cli,sys,dev"
+note = ""
+tags = "shell"
 out_tags = ["shell", "cli", "sys", "dev"]
 out_drop = false
 
@@ -34,7 +38,8 @@ out_drop = false
 name = "ffmpeg6"
 repo_id = "void"
 desc = "Decoding, encoding and streaming software"
-tags = "video,audio,media,codec,cli,record,image"
+note = "Command-line tool; no graphical user interface (GUI)."
+tags = "media,video"
 out_tags = ["video", "audio", "media", "codec", "cli", "record", "image"]
 out_drop = false
 
@@ -42,7 +47,8 @@ out_drop = false
 name = "mpv"
 repo_id = "void"
 desc = "Video player based on MPlayer/mplayer2"
-tags = "video,player,media,gui,audio,cli"
+note = ""
+tags = ""
 out_tags = ["video", "player", "media", "gui", "audio", "cli"]
 out_drop = false
 
@@ -50,14 +56,46 @@ out_drop = false
 name = "ca-certificates"
 repo_id = "void"
 desc = "Common CA certificates for SSL/TLS"
-tags = "crypto,security,net,sys"
+note = ""
+tags = "security"
 out_tags = ["crypto", "security", "net", "sys"]
 out_drop = false
+
+# Examples with drop=true: internal runtime libs, obscure low-level headers, or debug symbols
+# that end users never install manually.
+[[examples]]
+name = "libfoo"
+repo_id = "void"
+desc = "Shared runtime library for foo"
+note = ""
+tags = ""
+out_tags = []
+out_drop = true
+
+[[examples]]
+name = "libfoo-devel"
+repo_id = "void"
+desc = "Development headers for internal libfoo helper"
+note = ""
+tags = "devel"
+out_tags = []
+out_drop = true
+
+[[examples]]
+name = "libfoo-dbg"
+repo_id = "void"
+desc = "Debug symbols for libfoo"
+note = ""
+tags = ""
+out_tags = []
+out_drop = true
 
 [[search_examples]]
 name = "bat"
 repo_id = "void"
 desc = "Cat clone with wings"
+note = ""
+tags = ""
 out_tags = ["text", "cli", "viewer", "dev"]
 out_drop = false
 out_search_query = "bat cat clone linux cli"
@@ -66,6 +104,8 @@ out_search_query = "bat cat clone linux cli"
 name = "bat"
 repo_id = "void"
 desc = "Cat clone with wings"
+note = ""
+tags = ""
 search_context = [
   "bat is a cat clone with syntax highlighting and Git integration."
 ]
@@ -76,6 +116,8 @@ out_drop = false
 name = "bat"
 repo_id = "void"
 desc = "Cat clone with wings"
+note = ""
+tags = ""
 cached_search = [
   { query = "bat cat clone linux cli", snippets = "bat is a cat clone with syntax highlighting and Git integration." }
 ]

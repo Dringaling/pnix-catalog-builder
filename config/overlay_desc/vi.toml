@@ -92,7 +92,7 @@ desc = "Terminal multiplexer"
 note = ""
 tags = "term,tui,shell,sys"
 out_desc_overlay = "Công cụ giao diện terminal (TUI) cho phép quản lý nhiều phiên làm việc trong một cửa sổ"
-out_note_overlay = "Giữ phiên làm việc sống khi bị rớt kết nối SSH"
+out_note_overlay = "Giữ phiên làm việc tiếp tục hoạt động khi bị rớt kết nối SSH"
 out_note = "Keeps sessions alive across dropped SSH connections"
 
 # Phase A only (allow_search=True): detect vague/playful descriptions.

@@ -116,3 +116,29 @@ tags = "net,cli,monitor"
 out_desc_overlay = "Công cụ dòng lệnh kiểm tra đường truyền internet và ping"
 out_note_overlay = ""
 out_note = ""
+
+# Phase A with existing cached_search: teach model to reuse good cache (empty search_query)
+# or request a new/refreshed query when cached snippets are junk/insufficient.
+[[cached_search_examples]]
+name = "bat"
+desc = "Cat clone with wings"
+tags = "text,cli,viewer,dev"
+cached_search = [
+  { query = "bat cat clone linux cli", snippets = "bat is a cat clone with syntax highlighting and Git integration." }
+]
+out_desc_overlay = "Công cụ dòng lệnh thay thế cat để đọc nội dung file, có tô màu cú pháp và tích hợp Git"
+out_note_overlay = "Hợp với lập trình viên hoặc người hay đọc mã nguồn trên terminal"
+out_note = "Useful for developers reading source code in the terminal"
+out_search_query = ""
+
+[[cached_search_examples]]
+name = "whiplash"
+desc = "Fast compositor"
+tags = "wm,wayland"
+cached_search = [
+  { query = "whiplash movie", snippets = "Whiplash is a 2014 American drama film about a jazz drummer." }
+]
+out_desc_overlay = "Trình quản lý cửa sổ/compositor cho Linux"
+out_note_overlay = ""
+out_note = ""
+out_search_query = "whiplash wayland compositor linux github"

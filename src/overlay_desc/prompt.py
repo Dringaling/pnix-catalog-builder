@@ -95,6 +95,8 @@ def _format_shot(shot: dict, include_search_field: bool, include_context: bool =
     inp: dict = {"name": shot["name"], "desc": shot["desc"], "tags": shot["tags"]}
     if shot.get("note"):
         inp["note"] = shot["note"]
+    if shot.get("cached_search"):
+        inp["cached_search"] = shot["cached_search"]
     if include_context and shot.get("search_context"):
         inp["search_context"] = shot["search_context"]
     out: dict = {

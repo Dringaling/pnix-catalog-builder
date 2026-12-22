@@ -546,10 +546,21 @@ def run_phase_a(
         phase_label = f"Pha A L{round_no}"
         log(f"[{phase_label}] {len(todo)} gói, {total_batches} batch")
 
+        searx_cache_a = searx.SearxCache(paths.searx_cache_file) if allow_search else None
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
             future_map = {}
             for idx, (scope, batch) in enumerate(batches, 1):
-                payload = [{"name": r["name"], "desc": r["src_desc"], "note": r["src_note"], "tags": r["tags"]} for r in batch]
+                payload = []
+                for r in batch:
+                    it = {"name": r["name"], "desc": r["src_desc"], "note": r["src_note"], "tags": r["tags"]}
+                    if searx_cache_a is not None:
+                        cached = searx_cache_a.list_for_name(r["name"])
+                        if cached:
+                            it["cached_search"] = [
+                                {"query": c["query"], "snippets": clean_snippets(c["snippets"], r["name"], max_blocks=2, searx_lang=searx_lang)}
+                                for c in cached[:2]
+                            ]
+                    payload.append(it)
                 fut = pool.submit(
                     call_llm_batch, ctx, phase_label, scope, batch, payload,
                     allow_search, idx, total_batches,

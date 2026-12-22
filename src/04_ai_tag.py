@@ -512,7 +512,7 @@ def main() -> None:
                             if cached:
                                 item["cached_search"] = [
                                     {"query": c["query"], "snippets": clean_snippets(c["snippets"], r["pkg"], max_blocks=2, searx_lang=searx_lang)}
-                                    for c in cached[:2]
+                                    for c in cached
                                 ]
                             chunk.append(item)
                         batches_a.append(chunk)

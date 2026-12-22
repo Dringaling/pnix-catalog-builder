@@ -558,7 +558,7 @@ def run_phase_a(
                         if cached:
                             it["cached_search"] = [
                                 {"query": c["query"], "snippets": clean_snippets(c["snippets"], r["name"], max_blocks=2, searx_lang=searx_lang)}
-                                for c in cached[:2]
+                                for c in cached
                             ]
                     payload.append(it)
                 fut = pool.submit(

@@ -94,3 +94,39 @@ class TestPhaseRunner(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLMStudioConfigAndTargets(unittest.TestCase):
+    def test_load_lmstudio_config_precedence(self) -> None:
+        import os
+        from llm_client import load_lmstudio_config
+
+        with tempfile.TemporaryDirectory() as td:
+            env = Path(td) / "provider.env"
+            env.write_text(
+                "LMSTUDIO_URL=http://env-host:1234\n"
+                "LMSTUDIO_MODEL=env-model\n"
+                "LMSTUDIO_BATCH_SIZE=12\n"
+                "LMSTUDIO_CONCURRENCY=4\n",
+                encoding="utf-8",
+            )
+            old = {k: os.environ.pop(k, None) for k in ("LMSTUDIO_URL", "LMSTUDIO_MODEL", "LMSTUDIO_BATCH_SIZE", "LMSTUDIO_CONCURRENCY")}
+            try:
+                cfg = load_lmstudio_config(env)
+                self.assertEqual(cfg.batch_size, 12)
+                self.assertEqual(cfg.concurrency, 4)
+                cfg2 = load_lmstudio_config(env, batch_size=6, concurrency=1)
+                self.assertEqual(cfg2.batch_size, 6)
+                self.assertEqual(cfg2.concurrency, 1)
+            finally:
+                for k, v in old.items():
+                    if v is not None:
+                        os.environ[k] = v
+
+    def test_parse_targets(self) -> None:
+        from llm_pipeline.merge_resolver import parse_targets
+
+        self.assertEqual(parse_targets("", ("desc_overlay", "note_overlay", "note"), ("desc_overlay",)), ["desc_overlay"])
+        self.assertEqual(parse_targets("all", ("desc_overlay", "note_overlay", "note"), ("desc_overlay",)), ["desc_overlay", "note_overlay", "note"])
+        with self.assertRaises(ValueError):
+            parse_targets("bogus", ("desc_overlay",), ("desc_overlay",))

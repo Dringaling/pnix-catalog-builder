@@ -284,7 +284,9 @@ def parse_args() -> argparse.Namespace:
         help="File taxonomy.toml (mặc định: ../pnix-profiles/catalog/taxonomy.toml)",
     )
     parser.add_argument("--env", type=Path, default=ROOT_DIR / "provider.env", help="Đường dẫn provider.env")
-    parser.add_argument("--concurrency", type=int, default=0, help="Số request AI song song khi chọn desc")
+    parser.add_argument("--targets", default="desc", help="Comma-separated fields to LLM-resolve (desc,note|all)")
+    parser.add_argument("--batch-size", type=int, default=0, help="Override LMSTUDIO_BATCH_SIZE from provider.env")
+    parser.add_argument("--concurrency", type=int, default=0, help="Override LMSTUDIO_CONCURRENCY from provider.env")
     parser.add_argument("--dry-run", action="store_true", help="Chỉ phân tích & in báo cáo, không ghi file đích")
     parser.add_argument("--no-ai", action="store_true", help="Không gọi AI (giữ nguyên desc của pnix-profiles khi xung đột)")
     return parser.parse_args()
@@ -383,63 +385,101 @@ def main() -> int:
     desc_decisions: list[str] = []
 
     if desc_conflicts:
-        print(f"\nPhát hiện {len(desc_conflicts)} gói trùng (pkg, repo_id) nhưng khác desc:")
-        if args.no_ai:
+        from llm_client import load_lmstudio_config
+        from llm_pipeline.merge_resolver import parse_targets, resolve_conflicts_batched
+        import json as _json
+
+        active_targets = parse_targets(args.targets, ("desc", "note"), ("desc",))
+        cache_path = paths.ai_cache_file
+        prev_decisions: dict[tuple[str, str], str] = {}
+        if cache_path.exists():
+            for raw in cache_path.read_text(encoding="utf-8").splitlines():
+                if not raw.strip():
+                    continue
+                try:
+                    it = _json.loads(raw)
+                except _json.JSONDecodeError:
+                    continue
+                k = (str(it.get("name") or it.get("pkg") or ""), str(it.get("repo_id") or ""))
+                dec = str(it.get("decision") or "").strip()
+                if dec in ("existing", "candidate"):
+                    prev_decisions[k] = dec
+
+        print(f"\nPhát hiện {len(desc_conflicts)} gói trùng (name, repo_id) nhưng khác desc (targets={active_targets}):")
+        if args.no_ai or "desc" not in active_targets:
             kept_profiles_desc = len(desc_conflicts)
-            print("  [--no-ai] Giữ toàn bộ desc của pnix-profiles.")
+            print("  [skip-ai] Giữ toàn bộ desc của pnix-profiles.")
         else:
-            load_env_file(args.env)
-            base_url = os.environ.get("LMSTUDIO_URL", "").rstrip("/")
-            model = os.environ.get("LMSTUDIO_MODEL", "")
-            api_key = os.environ.get("LMSTUDIO_API_KEY", "")
-            reasoning_effort = os.environ.get("LMSTUDIO_REASONING_EFFORT", "").strip()
-            timeout = float(os.environ.get("LMSTUDIO_TIMEOUT", "180"))
-            concurrency = max(1, args.concurrency or int(os.environ.get("LMSTUDIO_CONCURRENCY", "3")))
-
-            if not base_url or not model:
-                print("[Lỗi] Thiếu LMSTUDIO_URL hoặc LMSTUDIO_MODEL trong provider.env!", file=sys.stderr)
-                return 1
-
-            headers = {"Content-Type": "application/json"}
-            if api_key:
-                headers["Authorization"] = f"Bearer {api_key}"
-            limits = httpx.Limits(max_connections=concurrency + 2, max_keepalive_connections=concurrency + 2)
-
-            with httpx.Client(headers=headers, limits=limits) as client:
-                with ThreadPoolExecutor(max_workers=concurrency) as pool:
-                    fut_map = {
-                        pool.submit(
-                            ask_ai_pick_desc,
-                            client,
-                            base_url,
-                            model,
-                            timeout,
-                            reasoning_effort,
-                            drec,
-                            srec,
-                        ): (key, drec, srec)
-                        for key, drec, srec in desc_conflicts
+            pending_items: list[dict] = []
+            for key, drec, srec in desc_conflicts:
+                pdec = prev_decisions.get(key)
+                if pdec == "candidate":
+                    merged[key].desc = srec.desc
+                    took_builder_desc += 1
+                    continue
+                if pdec == "existing":
+                    kept_profiles_desc += 1
+                    continue
+                pending_items.append(
+                    {
+                        "scope": args.distro,
+                        "repo_id": drec.repo_id,
+                        "name": drec.pkg,
+                        "field": "desc",
+                        "tags": merged[key].tags,
+                        "en_desc": drec.desc,
+                        "existing": drec.desc,
+                        "candidate": srec.desc,
+                        "_key": key,
+                        "_sdesc": srec.desc,
                     }
-                    for fut in as_completed(fut_map):
-                        key, drec, srec = fut_map[fut]
-                        try:
-                            choice, reason = fut.result()
-                        except Exception as exc:
-                            ai_errors += 1
-                            choice, reason = "profiles", f"AI error fallback: {exc}"
-                        if choice == "builder":
-                            merged[key].desc = srec.desc
-                            took_builder_desc += 1
-                        else:
-                            kept_profiles_desc += 1
-                        desc_decisions.append(
-                            f"  - {key[0]}@{key[1]} -> [{choice}] ({reason})\n"
-                            f"      profiles: {drec.desc}\n"
-                            f"      builder : {srec.desc}"
-                        )
+                )
 
-            for line in sorted(desc_decisions):
-                print(line)
+            def _flush_ai_cache(batch_decs: dict[tuple[str, str], str]) -> None:
+                if not cache_path.exists() or not batch_decs:
+                    return
+                tmp_c = cache_path.with_suffix(".jsonl.tmp")
+                with cache_path.open("r", encoding="utf-8") as fin, tmp_c.open("w", encoding="utf-8", newline="\n") as fout:
+                    for line in fin:
+                        raw = line.strip()
+                        if not raw:
+                            continue
+                        obj = _json.loads(raw)
+                        k = (str(obj.get("name") or obj.get("pkg") or ""), str(obj.get("repo_id") or ""))
+                        if k in batch_decs:
+                            obj["decision"] = batch_decs[k]
+                            obj["targets"] = active_targets
+                        fout.write(_json.dumps(obj, ensure_ascii=False) + "\n")
+                tmp_c.replace(cache_path)
+
+            def _on_batch(resolved: list[tuple[dict, str]]) -> None:
+                nonlocal took_builder_desc, kept_profiles_desc
+                decs: dict[tuple[str, str], str] = {}
+                for it, dec in resolved:
+                    k = it["_key"]
+                    decs[k] = dec
+                    if dec == "candidate":
+                        merged[k].desc = it["_sdesc"]
+                        took_builder_desc += 1
+                    else:
+                        kept_profiles_desc += 1
+                if not args.dry_run:
+                    write_tsv(dst_path, merged)
+                    _flush_ai_cache(decs)
+
+            lm_cfg = load_lmstudio_config(
+                args.env,
+                batch_size=args.batch_size,
+                concurrency=args.concurrency,
+            )
+            resolve_conflicts_batched(
+                conflicts=pending_items,
+                lm_cfg=lm_cfg,
+                prompt_cfg_path=ROOT_DIR / "config" / "merge_overlay" / "default.toml",
+                taxonomy_path=tax_path,
+                on_batch_done=_on_batch,
+                label="MergeProfiles",
+            )
 
     print("\n================ BÁO CÁO MERGE TSV ================")
     print(f"  Thêm mới             : {added_count:,}")

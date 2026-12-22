@@ -31,7 +31,7 @@ from common import (
     load_toml,
     resolve_catalog_paths,
 )
-from llm_client import build_headers, ensure_model_loaded, load_env_file
+from llm_client import build_headers, ensure_model_loaded, load_lmstudio_config
 from llm_pipeline.phase_runner import map_results_by_key, run_batches_parallel
 from llm_pipeline.prompt_cfg import build_user_text, load_prompt_config
 from llm_pipeline.searx_prefetch import (
@@ -430,17 +430,21 @@ def main() -> None:
     AI_CACHE_FILE = paths.ai_cache_file
     allow_drop = not args.no_drop
 
-    load_env_file(Path(args.env))
-    base_url = os.environ.get("LMSTUDIO_URL", "").rstrip("/")
-    model = os.environ.get("LMSTUDIO_MODEL", "")
-    api_key = os.environ.get("LMSTUDIO_API_KEY", "")
-    reasoning_effort = os.environ.get("LMSTUDIO_REASONING_EFFORT", "").strip()
-    autoload = os.environ.get("LMSTUDIO_AUTOLOAD", "0") == "1"
-    ctx_len = int(os.environ.get("LMSTUDIO_CONTEXT_LENGTH", "8192"))
-    concurrency = max(1, args.concurrency or int(os.environ.get("LMSTUDIO_CONCURRENCY", "2")))
-    batch_size = args.batch_size or int(os.environ.get("LMSTUDIO_BATCH_SIZE", "8"))
-    search_batch_size = int(os.environ.get("LMSTUDIO_SEARCH_BATCH_SIZE", "4"))
-    timeout = float(os.environ.get("LMSTUDIO_TIMEOUT", "180"))
+    lm_cfg = load_lmstudio_config(
+        Path(args.env),
+        batch_size=args.batch_size,
+        concurrency=args.concurrency,
+    )
+    base_url = lm_cfg.base_url
+    model = lm_cfg.model
+    api_key = lm_cfg.api_key
+    reasoning_effort = lm_cfg.reasoning_effort
+    autoload = lm_cfg.autoload
+    ctx_len = lm_cfg.context_length
+    concurrency = lm_cfg.concurrency
+    batch_size = lm_cfg.batch_size
+    search_batch_size = lm_cfg.search_batch_size
+    timeout = lm_cfg.timeout
     searx_url = os.environ.get("SEARX_URL", "http://localhost:8888").rstrip("/")
     searx_lang = os.environ.get("SEARX_LANGUAGE", "en")
     searx_limit = int(os.environ.get("SEARX_LIMIT", "3"))

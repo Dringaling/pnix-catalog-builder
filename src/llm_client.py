@@ -2,9 +2,51 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+import os
 import sys
 
 import httpx
+
+
+@dataclass(frozen=True)
+class LMStudioConfig:
+    base_url: str
+    model: str
+    api_key: str
+    reasoning_effort: str
+    autoload: bool
+    context_length: int
+    concurrency: int
+    batch_size: int
+    search_batch_size: int
+    timeout: float
+
+
+def load_lmstudio_config(
+    env_path,
+    *,
+    batch_size: int = 0,
+    concurrency: int = 0,
+    timeout: float = 0.0,
+) -> LMStudioConfig:
+    """Load LM Studio settings with precedence: CLI override > provider.env > default."""
+    load_env_file(env_path)
+    eff_batch = batch_size if batch_size > 0 else int(os.environ.get("LMSTUDIO_BATCH_SIZE", "8"))
+    eff_conc = concurrency if concurrency > 0 else int(os.environ.get("LMSTUDIO_CONCURRENCY", "2"))
+    eff_timeout = timeout if timeout > 0 else float(os.environ.get("LMSTUDIO_TIMEOUT", "180"))
+    return LMStudioConfig(
+        base_url=os.environ.get("LMSTUDIO_URL", "").rstrip("/"),
+        model=os.environ.get("LMSTUDIO_MODEL", ""),
+        api_key=os.environ.get("LMSTUDIO_API_KEY", ""),
+        reasoning_effort=os.environ.get("LMSTUDIO_REASONING_EFFORT", "").strip(),
+        autoload=os.environ.get("LMSTUDIO_AUTOLOAD", "0") == "1",
+        context_length=int(os.environ.get("LMSTUDIO_CONTEXT_LENGTH", "8192")),
+        concurrency=max(1, eff_conc),
+        batch_size=max(1, eff_batch),
+        search_batch_size=max(1, int(os.environ.get("LMSTUDIO_SEARCH_BATCH_SIZE", "4"))),
+        timeout=eff_timeout,
+    )
 
 
 def build_headers(api_key: str) -> dict[str, str]:

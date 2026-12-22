@@ -20,9 +20,9 @@ def clean(text: object) -> str:
 
 
 def validate_entry(entry: dict, cfg: dict, src_desc: str = "") -> tuple[str, str]:
-    """Trả về (desc, note) đã làm sạch hoặc ném ValueError."""
-    raw_desc_obj = entry.get("desc")
-    raw_note_obj = entry.get("note")
+    """Return cleaned (desc_overlay, note_overlay) or raise ValueError."""
+    raw_desc_obj = entry.get("desc_overlay") if "desc_overlay" in entry else entry.get("desc")
+    raw_note_obj = entry.get("note_overlay") if "note_overlay" in entry else entry.get("note")
     if raw_desc_obj is not None and not isinstance(raw_desc_obj, str):
         raise ValueError("desc không phải chuỗi")
     if raw_note_obj is not None and not isinstance(raw_note_obj, str):

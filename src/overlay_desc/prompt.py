@@ -33,11 +33,11 @@ def load_lang_config(path: Path, lang: str, taxonomy_path: Path | None = None) -
 def build_schema(allow_search: bool = True) -> dict:
     props: dict[str, dict] = {
         "pkg": {"type": "string"},
-        "desc": {"type": "string"},
+        "desc_overlay": {"type": "string"},
+        "note_overlay": {"type": "string"},
         "note": {"type": "string"},
-        "out_note": {"type": "string"},
     }
-    required = ["pkg", "desc", "note", "out_note"]
+    required = ["pkg", "desc_overlay", "note_overlay", "note"]
     if allow_search:
         props["search_query"] = {"type": "string"}
         required.append("search_query")
@@ -69,11 +69,12 @@ def build_system_prompt(cfg: dict, allow_search: bool) -> str:
     note_max = int(cfg["note_max"])
     lines = [
         f"You write short software package descriptions in {lang_name} for a Linux package catalog.",
-        f"Target language for desc and note: {lang_name} (code: {cfg['lang_code']}). Keep package/command names and well-known technical terms unchanged.",
+        f"Target language for desc_overlay and note_overlay: {lang_name} (code: {cfg['lang_code']}). Keep package/command names and well-known technical terms unchanged.",
         "Return every input package exactly once with pkg copied verbatim (do not drop or rename any package).",
-        f"desc: 1-2 short plain sentences in {lang_name}, up to about {desc_max} characters.",
-        f"note: optional practical hint in {lang_name}, up to about {note_max} characters; empty string \"\" if none.",
-        "out_note: ENGLISH short usage hint ONLY when (a) input note is missing/empty and a hint adds real value, OR (b) input note is ambiguous / does not add value. Otherwise return \"\".",
+        "Content boundaries (do not repeat across fields):",
+        f"- desc_overlay ({lang_name}, max ~{desc_max} chars): what the package does, how it works, and where it runs (cli, tui, gui, daemon).",
+        f"- note_overlay ({lang_name}, max ~{note_max} chars): optional short hint on who should use it and when; \"\" if none.",
+        "- note (ENGLISH, max ~100 chars): short English usage hint ONLY when (a) input note is empty and a hint adds real value, OR (b) input note is ambiguous / does not add value. Otherwise return \"\".",
         "Never use tab or newline characters. Do not invent features you cannot infer.",
     ]
     lines += [f"- {g}" for g in cfg.get("guidelines", [])]
@@ -81,7 +82,7 @@ def build_system_prompt(cfg: dict, allow_search: bool) -> str:
         lines += [
             "search_query: leave \"\" if you already know what the software does or cached_search is enough.",
             "Only return a short ENGLISH web search query (3-8 words) when desc is cryptic or cached_search is junk/insufficient.",
-            "When search_query is non-empty, still write a safe minimal desc based strictly on input.",
+            "When search_query is non-empty, still write a safe minimal desc_overlay based strictly on input.",
         ]
     else:
         lines += [
@@ -98,9 +99,9 @@ def _format_shot(shot: dict, include_search_field: bool, include_context: bool =
         inp["search_context"] = shot["search_context"]
     out: dict = {
         "pkg": shot["pkg"],
-        "desc": shot["out_desc"],
-        "note": shot["out_note"],
-        "out_note": shot.get("out_en_note", ""),
+        "desc_overlay": shot["out_desc"],
+        "note_overlay": shot["out_note"],
+        "note": shot.get("out_en_note", ""),
     }
     if include_search_field:
         out["search_query"] = shot.get("out_search_query", "")

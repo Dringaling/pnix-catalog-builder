@@ -1,0 +1,51 @@
+# Prompt & few-shot configuration for merge_overlay.py conflict resolution.
+# All tags in [[examples]] are validated automatically against config/taxonomy.toml before calling LLM.
+lang_code = "en"
+lang_name = "English"
+
+system_role = "You compare two localized descriptions for the same Linux package/profile and pick the clearer, more accurate one."
+
+guidelines = [
+  "Strict content boundary between desc and note:",
+  "  - desc: what the package/profile does, how it works, and where it runs (cli, tui, gui, daemon).",
+  "  - note: who should use it and when it is appropriate (do not stuff audience advice into desc).",
+  "Pick 'candidate' if the candidate clearly states functionality and interface (cli/tui/gui) better than 'existing', or corrects ambiguity.",
+  "Pick 'existing' if 'existing' is already clear, concise, and accurate, or if 'candidate' is longer only because of fluff/repetition.",
+  "Echo exact scope, repo_id, and name verbatim. Return strict JSON matching the schema.",
+]
+
+[[examples]]
+name = "htop"
+repo_id = "void"
+tags = "monitor,sys,tui,cli"
+en_desc = "Interactive process viewer"
+existing = "Giám sát tiến trình"
+candidate = "Công cụ giao diện terminal (TUI) để xem và quản lý tiến trình đang chạy theo thời gian thực"
+out_decision = "candidate"
+
+[[examples]]
+name = "flameshot"
+repo_id = "void"
+tags = "screenshot,gui,cli,image"
+en_desc = "Powerful yet simple to use screenshot software"
+existing = "Chụp màn hình"
+candidate = "Phần mềm chụp màn hình có giao diện đồ họa (GUI) kèm công cụ chú thích và chỉnh sửa nhanh"
+out_decision = "candidate"
+
+[[examples]]
+name = "ffmpeg"
+repo_id = "void"
+tags = "video,audio,codec,cli"
+en_desc = "Complete cross-platform multimedia processing suite"
+existing = "Bộ công cụ xử lý media"
+candidate = "Bộ công cụ dòng lệnh (CLI) để chuyển đổi, cắt ghép và mã hóa âm thanh, video"
+out_decision = "candidate"
+
+[[examples]]
+name = "libreoffice"
+repo_id = "void"
+tags = "office,doc,gui,toolkit"
+en_desc = "Productivity suite compatible with Microsoft Office"
+existing = "Bộ văn phòng đầy đủ, tương thích Word/Excel"
+candidate = "Bộ ứng dụng văn phòng mã nguồn mở có thể giúp người dùng mới dễ làm quen thay thế Microsoft Office"
+out_decision = "existing"

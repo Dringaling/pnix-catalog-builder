@@ -627,7 +627,7 @@ def run_phase_a(
 
                         try:
                             desc, note = validate.validate_entry(entry, cfg, r["src_desc"])
-                            out_note = " ".join(str(entry.get("out_note") or "").replace("\t", " ").replace("\n", " ").split())
+                            out_note = " ".join(str(entry.get("note") if "desc_overlay" in entry else (entry.get("out_note") or "")).replace("\t", " ").replace("\n", " ").split())
                             conn.execute(
                                 "UPDATE items SET status='done', desc=?, note=?, desc_overlay=?, note_overlay=?, out_note=?, model=?, last_error='' "
                                 "WHERE repo_id=? AND name=?",
@@ -769,7 +769,7 @@ def run_phase_b(
                             else:
                                 try:
                                     desc, note = validate.validate_entry(entry, cfg, r["src_desc"])
-                                    out_note = " ".join(str(entry.get("out_note") or "").replace("\t", " ").replace("\n", " ").split())
+                                    out_note = " ".join(str(entry.get("note") if "desc_overlay" in entry else (entry.get("out_note") or "")).replace("\t", " ").replace("\n", " ").split())
                                     conn.execute(
                                         "UPDATE items SET status='done', desc=?, note=?, desc_overlay=?, note_overlay=?, out_note=?, model=?, last_error='' "
                                         "WHERE repo_id=? AND name=?",

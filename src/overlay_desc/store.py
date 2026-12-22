@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 import sqlite3
 
-HEADER = ("scope", "repo_id", "name", "desc_overlay", "note_overlay", "note")
+HEADER = ("scope", "repo_id", "name", "desc_overlay", "note_overlay", "note", "decision")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS items (
     desc_overlay TEXT NOT NULL DEFAULT '',
     note_overlay TEXT NOT NULL DEFAULT '',
     out_note     TEXT NOT NULL DEFAULT '',
+    decision     TEXT NOT NULL DEFAULT '',
     model        TEXT NOT NULL DEFAULT '',
     attempts     INTEGER NOT NULL DEFAULT 0,
     last_error   TEXT NOT NULL DEFAULT '',
@@ -95,6 +96,7 @@ def connect(path: Path) -> sqlite3.Connection:
         _ensure_column(conn, "items", "desc_overlay", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "items", "note_overlay", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "items", "out_note", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "items", "decision", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "items", "last_error", "TEXT NOT NULL DEFAULT ''")
         # Backfill new overlay columns from legacy desc/note columns if empty.
         conn.execute(
@@ -196,10 +198,11 @@ def hydrate_from_jsonl(conn: sqlite3.Connection, path: Path) -> int:
             it = json.loads(line)
             desc_ov = it.get("desc_overlay") or it.get("desc", "")
             note_ov = it.get("note_overlay") or it.get("note", "")
-            out_note = it.get("out_note", "")
+            out_note = it.get("out_note", "") if "out_note" in it else it.get("note", "") if "desc_overlay" in it else ""
+            decision = it.get("decision", "")
             cur = conn.execute(
                 "UPDATE items SET status='done', desc=?, note=?, desc_overlay=?, note_overlay=?, "
-                "out_note=?, model=?, last_error='' "
+                "out_note=?, decision=?, model=?, last_error='' "
                 "WHERE repo_id=? AND name=? AND desc_hash=? AND status='pending'",
                 (
                     desc_ov,
@@ -207,6 +210,7 @@ def hydrate_from_jsonl(conn: sqlite3.Connection, path: Path) -> int:
                     desc_ov,
                     note_ov,
                     out_note,
+                    decision,
                     it.get("model", ""),
                     it["repo_id"],
                     it["name"],
@@ -237,7 +241,7 @@ def cleanup_search_queue(conn: sqlite3.Connection) -> int:
 def dump_jsonl(conn: sqlite3.Connection, path: Path) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = conn.execute(
-        "SELECT scope, repo_id, name, desc_hash, desc_overlay, note_overlay, out_note, model "
+        "SELECT scope, repo_id, name, desc_hash, desc_overlay, note_overlay, out_note, decision, model "
         "FROM items WHERE status='done' ORDER BY name, repo_id"
     ).fetchall()
     tmp = path.with_suffix(".jsonl.tmp")
@@ -250,7 +254,8 @@ def dump_jsonl(conn: sqlite3.Connection, path: Path) -> int:
                 "desc_hash": r["desc_hash"],
                 "desc_overlay": r["desc_overlay"],
                 "note_overlay": r["note_overlay"],
-                "out_note": r["out_note"],
+                "note": r["out_note"],
+                "decision": r["decision"],
                 "model": r["model"],
             }
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -272,7 +277,7 @@ def export_tsv(
     generated = [
         r
         for r in conn.execute(
-            "SELECT scope, repo_id, name, desc_overlay, note_overlay, out_note "
+            "SELECT scope, repo_id, name, desc_overlay, note_overlay, out_note, decision "
             "FROM items WHERE status='done' ORDER BY scope, repo_id, name"
         ).fetchall()
         if not is_overridden(distro, r["repo_id"], r["name"], manual)
@@ -286,11 +291,11 @@ def export_tsv(
             repo_id = r.get("repo_id", "")
             desc_ov = r.get("desc_overlay") or r.get("desc", "")
             note_ov = r.get("note_overlay") or r.get("note", "")
-            f.write(f"{scope}\t{repo_id}\t{r['name']}\t{desc_ov}\t{note_ov}\t\n")
+            f.write(f"{scope}\t{repo_id}\t{r['name']}\t{desc_ov}\t{note_ov}\t\t\n")
         for r in generated:
             scope = r["scope"] or _scope_for_repo(distro, r["repo_id"])
             f.write(
-                f"{scope}\t{r['repo_id']}\t{r['name']}\t{r['desc_overlay']}\t{r['note_overlay']}\t{r['out_note']}\n"
+                f"{scope}\t{r['repo_id']}\t{r['name']}\t{r['desc_overlay']}\t{r['note_overlay']}\t{r['out_note']}\t{r['decision']}\n"
             )
     tmp.replace(out)
     return len(override) + len(generated)

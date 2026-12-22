@@ -92,9 +92,12 @@ def build_system_prompt(cfg: dict, allow_search: bool) -> str:
 
 
 def _format_shot(shot: dict, include_search_field: bool, include_context: bool = False) -> str:
-    inp: dict = {"name": shot["name"], "desc": shot["desc"], "tags": shot["tags"]}
-    if shot.get("note"):
-        inp["note"] = shot["note"]
+    inp: dict = {
+        "name": shot["name"],
+        "desc": shot["desc"],
+        "note": shot.get("note", ""),
+        "tags": shot["tags"],
+    }
     if shot.get("cached_search"):
         inp["cached_search"] = shot["cached_search"]
     if include_context and shot.get("search_context"):

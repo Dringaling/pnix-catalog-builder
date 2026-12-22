@@ -15,9 +15,10 @@ guidelines = [
   "Keep package names, command names, and well-known technical terms (Wayland, GTK, plugin, daemon...) unchanged.",
   "Distinguish library packages: runtime libraries ('libfoo') are shared libraries needed by other programs; '-devel' are development files (headers/build libraries); '-dbg' are debug symbols.",
   "note_overlay / note: strictly optional short practical hint on who should use it and when (terminal-only, build-only, debug-only, dependency). Leave empty when nothing useful adds value; never repeat desc.",
+  "When input `note` is already clear and useful, translate it into `note_overlay` and leave `note = \"\"` (no replacement needed).",
 ]
 
-# Fixed few-shot examples (always included).
+# Fixed few-shot examples (always included; synced with latest void-official.tsv).
 # Prefix `out_` maps to the JSON output object:
 #   out_desc_overlay -> desc_overlay (target lang)
 #   out_note_overlay -> note_overlay (target lang)
@@ -25,30 +26,34 @@ guidelines = [
 [[examples]]
 name = "htop"
 desc = "Interactive process viewer"
+note = "Terminal-based process viewer; ideal for keyboard users."
 tags = "monitor,sys,cli,tui"
 out_desc_overlay = "Công cụ giao diện terminal (TUI) để xem và quản lý tiến trình đang chạy theo thời gian thực"
 out_note_overlay = "Chỉ chạy trên terminal, hợp với người quen dùng bàn phím"
-out_note = "Terminal-only; best for users comfortable with keyboard navigation"
+out_note = ""
 
 [[examples]]
 name = "neovim"
-desc = "Vim-fork focused on extensibility and usability"
+desc = "Hyperextensible Vim-based text editor"
+note = "Terminal-only editor, ideal for programmers."
 tags = "dev,editor,tui,lsp"
 out_desc_overlay = "Trình soạn thảo văn bản trên terminal, hỗ trợ nhiều chức năng thêm bằng plugin"
-out_note_overlay = "Chỉ chạy trên terminal, phải quen phím tắt; hợp với lập trình viên, khó với newbie"
-out_note = "Terminal-only and shortcut-driven; suited for developers, steep learning curve for beginners"
+out_note_overlay = "Chỉ chạy trên terminal, hợp với lập trình viên"
+out_note = ""
 
 [[examples]]
 name = "ffmpeg"
 desc = "Complete cross-platform multimedia processing suite"
+note = "Command-line tool; no graphical user interface (GUI)."
 tags = "video,audio,codec,cli"
 out_desc_overlay = "Bộ công cụ dòng lệnh để chuyển đổi, cắt ghép âm thanh và video"
 out_note_overlay = "Chỉ chạy bằng dòng lệnh, không có giao diện đồ họa"
-out_note = "Command-line only, no graphical interface"
+out_note = ""
 
 [[examples]]
 name = "gimp"
 desc = "GNU Image Manipulation Program"
+note = ""
 tags = "image,editor,gui,cli"
 out_desc_overlay = "Phần mềm chỉnh sửa ảnh mạnh mẽ với giao diện đồ họa, thay thế cho Photoshop"
 out_note_overlay = ""
@@ -57,6 +62,7 @@ out_note = ""
 [[examples]]
 name = "libfoo"
 desc = "Shared library for foo"
+note = ""
 tags = "dev"
 out_desc_overlay = "Thư viện dùng chung để các chương trình khác sử dụng khi chạy"
 out_note_overlay = "Thường được cài tự động làm phụ thuộc, không cần cài riêng"
@@ -65,6 +71,7 @@ out_note = "Usually installed automatically as a dependency; rarely needed stand
 [[examples]]
 name = "libfoo-devel"
 desc = "Development files for libfoo"
+note = ""
 tags = "dev,devel"
 out_desc_overlay = "Tệp phát triển (header, thư viện) của libfoo"
 out_note_overlay = "Chỉ cần khi biên dịch phần mềm, người dùng thường không cần cài"
@@ -73,25 +80,26 @@ out_note = "Only needed when compiling software; regular users rarely need it"
 [[examples]]
 name = "libfoo-dbg"
 desc = "Debug symbols for libfoo"
+note = ""
 tags = "dev"
 out_desc_overlay = "Tệp gỡ lỗi (debug symbols) của libfoo"
 out_note_overlay = "Chỉ cần khi gỡ lỗi chương trình, người dùng thường không cần cài"
 out_note = "Only needed for debugging programs; regular users rarely need it"
 
-# When input `note` is already clear and useful, translate it into `note_overlay` and leave `out_note = ""`.
 [[examples]]
 name = "tmux"
 desc = "Terminal multiplexer"
-note = "Keeps sessions alive across dropped SSH connections"
-tags = "term,tui,cli"
+note = ""
+tags = "term,tui,shell,sys"
 out_desc_overlay = "Công cụ giao diện terminal (TUI) cho phép quản lý nhiều phiên làm việc trong một cửa sổ"
 out_note_overlay = "Giữ phiên làm việc sống khi bị rớt kết nối SSH"
-out_note = ""
+out_note = "Keeps sessions alive across dropped SSH connections"
 
 # Phase A only (allow_search=True): detect vague/playful descriptions.
 [[search_examples]]
 name = "bat"
 desc = "Cat clone with wings"
+note = ""
 tags = "text,cli,viewer,dev"
 out_desc_overlay = "Công cụ dòng lệnh thay thế lệnh cat"
 out_note_overlay = ""
@@ -101,6 +109,7 @@ out_search_query = "bat cat clone linux cli"
 [[search_examples]]
 name = "mtr"
 desc = "My traceroute"
+note = ""
 tags = "net,cli,monitor"
 out_desc_overlay = "Công cụ dòng lệnh kiểm tra đường truyền mạng"
 out_note_overlay = ""
@@ -111,6 +120,7 @@ out_search_query = "mtr my traceroute linux network monitor"
 [[search_context_examples]]
 name = "bat"
 desc = "Cat clone with wings"
+note = ""
 tags = "text,cli,viewer,dev"
 search_context = [
   "bat is a cat clone with syntax highlighting and Git integration."
@@ -122,6 +132,7 @@ out_note = "Useful for developers reading source code in the terminal"
 [[search_context_examples]]
 name = "mtr"
 desc = "Combine the functionality of traceroute and ping into one tool"
+note = ""
 tags = "net,cli,monitor"
 out_desc_overlay = "Công cụ dòng lệnh kiểm tra đường truyền internet và ping"
 out_note_overlay = ""
@@ -132,6 +143,7 @@ out_note = ""
 [[cached_search_examples]]
 name = "bat"
 desc = "Cat clone with wings"
+note = ""
 tags = "text,cli,viewer,dev"
 cached_search = [
   { query = "bat cat clone linux cli", snippets = "bat is a cat clone with syntax highlighting and Git integration." }
@@ -144,6 +156,7 @@ out_search_query = ""
 [[cached_search_examples]]
 name = "whiplash"
 desc = "Fast compositor"
+note = ""
 tags = "wm,wayland"
 cached_search = [
   { query = "whiplash movie", snippets = "Whiplash is a 2014 American drama film about a jazz drummer." }

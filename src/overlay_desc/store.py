@@ -256,6 +256,7 @@ def dump_jsonl(conn: sqlite3.Connection, path: Path) -> int:
                 "note_overlay": r["note_overlay"],
                 "note": r["out_note"],
                 "decision": r["decision"],
+                "targets": [],
                 "model": r["model"],
             }
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")

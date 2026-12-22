@@ -89,7 +89,7 @@ def resolve_overlay_paths(distro: str = DEFAULT_DISTRO, lang: str = DEFAULT_LANG
         profiles_dir=profiles_dir,
         override_file=profiles_dir / "lang" / lang / name,
         db_file=BUILD_DIR / distro / lang / "06_overlay_desc.db",
-        cache_file=CACHE_DIR / distro / lang / "overlay_desc.jsonl",
+        cache_file=CACHE_DIR / distro / lang / "overlay.jsonl",
         searx_cache_file=SEARX_CACHE_FILE,
         dist_file=DIST_DIR / distro / lang / name,
     )

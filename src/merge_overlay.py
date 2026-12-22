@@ -75,7 +75,7 @@ def write_tsv_dicts(path: Path, header: tuple[str, ...], rows: list[dict[str, st
 
 
 def sync_decisions_to_jsonl(jsonl_path: Path, decisions: dict[tuple[str, str, str], str]) -> int:
-    """Update `decision` field inside overlay_desc.jsonl in-place (atomic)."""
+    """Update `decision` field inside overlay.jsonl in-place (atomic)."""
     if not jsonl_path.exists() or not decisions:
         return 0
     updated = 0

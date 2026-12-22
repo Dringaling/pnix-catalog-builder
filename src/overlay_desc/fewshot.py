@@ -60,33 +60,34 @@ def read_override(path: Path) -> list[dict]:
                     "name": name,
                     "desc_overlay": desc_ov,
                     "note_overlay": note_ov,
-                    "desc": desc_ov,
-                    "note": note_ov,
                 }
             )
     return rows
 
 
 def build_shot_pool(override: list[dict], src_by_name: dict[str, dict], cfg: dict) -> list[dict]:
+    """Combine fixed TOML examples and coverage-ordered overlay TSV rows."""
     fixed: list[dict] = []
     fixed_tags: set[str] = set()
     for ex in cfg.get("examples", []):
         tags_str = ex.get("tags", "")
         fixed.append(
             {
-                "pkg": ex["pkg"],
+                "name": ex["name"],
                 "desc": ex["desc"],
+                "note": ex.get("note", ""),
                 "tags": tags_str,
-                "out_desc": ex["out_desc"],
+                "out_desc_overlay": ex["out_desc_overlay"],
+                "out_note_overlay": ex.get("out_note_overlay", ""),
                 "out_note": ex.get("out_note", ""),
                 "fixed": True,
             }
         )
         fixed_tags.update(_parse_tags(tags_str))
 
-    seen = {p["pkg"] for p in fixed}
+    seen = {p["name"] for p in fixed}
     for key in ("search_examples", "search_context_examples"):
-        seen.update(ex["pkg"] for ex in cfg.get(key, []) if ex.get("pkg"))
+        seen.update(ex["name"] for ex in cfg.get(key, []) if ex.get("name"))
 
     rest: list[dict] = []
     for row in override:
@@ -96,11 +97,13 @@ def build_shot_pool(override: list[dict], src_by_name: dict[str, dict], cfg: dic
         seen.add(row["name"])
         rest.append(
             {
-                "pkg": row["name"],
+                "name": row["name"],
                 "desc": src["src_desc"],
+                "note": src.get("src_note", ""),
                 "tags": src["tags"],
-                "out_desc": row["desc_overlay"],
-                "out_note": row["note_overlay"],
+                "out_desc_overlay": row["desc_overlay"],
+                "out_note_overlay": row["note_overlay"],
+                "out_note": "",
                 "fixed": False,
             }
         )

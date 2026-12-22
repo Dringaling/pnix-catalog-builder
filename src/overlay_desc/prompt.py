@@ -32,12 +32,12 @@ def load_lang_config(path: Path, lang: str, taxonomy_path: Path | None = None) -
 
 def build_schema(allow_search: bool = True) -> dict:
     props: dict[str, dict] = {
-        "pkg": {"type": "string"},
+        "name": {"type": "string"},
         "desc_overlay": {"type": "string"},
         "note_overlay": {"type": "string"},
         "note": {"type": "string"},
     }
-    required = ["pkg", "desc_overlay", "note_overlay", "note"]
+    required = ["name", "desc_overlay", "note_overlay", "note"]
     if allow_search:
         props["search_query"] = {"type": "string"}
         required.append("search_query")
@@ -70,7 +70,7 @@ def build_system_prompt(cfg: dict, allow_search: bool) -> str:
     lines = [
         f"You write short software package descriptions in {lang_name} for a Linux package catalog.",
         f"Target language for desc_overlay and note_overlay: {lang_name} (code: {cfg['lang_code']}). Keep package/command names and well-known technical terms unchanged.",
-        "Return every input package exactly once with pkg copied verbatim (do not drop or rename any package).",
+        "Return every input package exactly once with name copied verbatim (do not drop or rename any package).",
         "Content boundaries (do not repeat across fields):",
         f"- desc_overlay ({lang_name}, max ~{desc_max} chars): what the package does, how it works, and where it runs (cli, tui, gui, daemon).",
         f"- note_overlay ({lang_name}, max ~{note_max} chars): optional short hint on who should use it and when; \"\" if none.",
@@ -92,16 +92,16 @@ def build_system_prompt(cfg: dict, allow_search: bool) -> str:
 
 
 def _format_shot(shot: dict, include_search_field: bool, include_context: bool = False) -> str:
-    inp: dict = {"pkg": shot["pkg"], "desc": shot["desc"], "tags": shot["tags"]}
+    inp: dict = {"name": shot["name"], "desc": shot["desc"], "tags": shot["tags"]}
     if shot.get("note"):
         inp["note"] = shot["note"]
     if include_context and shot.get("search_context"):
         inp["search_context"] = shot["search_context"]
     out: dict = {
-        "pkg": shot["pkg"],
-        "desc_overlay": shot["out_desc"],
-        "note_overlay": shot["out_note"],
-        "note": shot.get("out_en_note", ""),
+        "name": shot["name"],
+        "desc_overlay": shot["out_desc_overlay"],
+        "note_overlay": shot["out_note_overlay"],
+        "note": shot.get("out_note", ""),
     }
     if include_search_field:
         out["search_query"] = shot.get("out_search_query", "")

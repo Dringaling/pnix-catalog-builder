@@ -1,5 +1,4 @@
-# Cấu hình overlay desc cho ngôn ngữ đích. Tên file = mã thư mục ngôn ngữ trong
-# pnix-profiles/catalog/<distro>/lang/<lang>/.
+# Overlay config for target language. Filename matches pnix-profiles/catalog/<distro>/lang/<lang>/.
 lang_code = "vi"
 lang_name = "Vietnamese"
 forbidden_chars_regex = "[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]{2,}"
@@ -7,97 +6,113 @@ forbidden_chars_regex = "[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]{2,}"
 desc_max = 160
 note_max = 100
 
-# Nếu desc có từ 5 từ trở lên thì phải chứa ít nhất một ký tự này (chống model trả tiếng Anh).
+# If desc_overlay has >= 5 words, it must contain at least one character matching this regex.
 required_chars_regex = "[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]"
 
 guidelines = [
-  "Write easy-to-understand Vietnamese; a slightly longer but easier to understand phrase is better than a cryptic short one.",
-  "Terminology 'cli' / 'command line' as 'công cụ dòng lệnh', 'TUI' as 'terminal có giao diện', 'GUI' as 'Ứng dụng tương tác bằng giao diện'.",
+  "Write easy-to-understand Vietnamese; a slightly longer clear phrase is better than a cryptic short one.",
+  "Terminology: 'cli' / 'command line' as 'công cụ dòng lệnh', 'TUI' as 'terminal có giao diện', 'GUI' as 'ứng dụng giao diện đồ họa'.",
   "Keep package names, command names, and well-known technical terms (Wayland, GTK, plugin, daemon...) unchanged.",
   "Distinguish library packages: runtime libraries ('libfoo') are shared libraries needed by other programs; '-devel' are development files (headers/build libraries); '-dbg' are debug symbols.",
-  "note: strictly optional short practical hint when useful(e.g., terminal-only/keyboard-driven, build-only, debug-only, usually installed as a dependency). Leave empty when nothing useful adds value; never repeat desc.",
+  "note_overlay / note: strictly optional short practical hint on who should use it and when (terminal-only, build-only, debug-only, dependency). Leave empty when nothing useful adds value; never repeat desc.",
 ]
 
-# Mẫu có note (few-shot) viết tay; luôn được đưa vào prompt.
+# Fixed few-shot examples (always included).
+# Prefix `out_` maps to the JSON output object:
+#   out_desc_overlay -> desc_overlay (target lang)
+#   out_note_overlay -> note_overlay (target lang)
+#   out_note         -> note         (English only; empty when input note is already good or unnecessary)
 [[examples]]
-pkg = "htop"
+name = "htop"
 desc = "Interactive process viewer"
 tags = "monitor,sys,cli,tui"
-out_desc = "Công cụ giao diện terminal (TUI) để xem và quản lý tiến trình đang chạy theo thời gian thực"
-out_note = "Chỉ chạy trên terminal, hợp với người quen dùng bàn phím"
+out_desc_overlay = "Công cụ giao diện terminal (TUI) để xem và quản lý tiến trình đang chạy theo thời gian thực"
+out_note_overlay = "Chỉ chạy trên terminal, hợp với người quen dùng bàn phím"
+out_note = "Terminal-only; best for users comfortable with keyboard navigation"
 
 [[examples]]
-pkg = "neovim"
+name = "neovim"
 desc = "Vim-fork focused on extensibility and usability"
 tags = "dev,editor,tui,lsp"
-out_desc = "Trình soạn thảo văn bản trên terminal, hỗ trợ nhiều chức năng thêm bằng plugin"
-out_note = "Chỉ chạy trên terminal, phải quen phím tắt; hợp với lập trình viên, khó với newbie"
+out_desc_overlay = "Trình soạn thảo văn bản trên terminal, hỗ trợ nhiều chức năng thêm bằng plugin"
+out_note_overlay = "Chỉ chạy trên terminal, phải quen phím tắt; hợp với lập trình viên, khó với newbie"
+out_note = "Terminal-only and shortcut-driven; suited for developers, steep learning curve for beginners"
 
 [[examples]]
-pkg = "ffmpeg"
+name = "ffmpeg"
 desc = "Complete cross-platform multimedia processing suite"
-tags = "video, audio, codec,cli"
-out_desc = "Bộ công cụ dòng lệnh để sử dụng, chuyển đổi, cắt ghép âm thanh và video"
-out_note = "Chỉ chạy bằng dòng lệnh, không có giao diện đồ họa"
+tags = "video,audio,codec,cli"
+out_desc_overlay = "Bộ công cụ dòng lệnh để chuyển đổi, cắt ghép âm thanh và video"
+out_note_overlay = "Chỉ chạy bằng dòng lệnh, không có giao diện đồ họa"
+out_note = "Command-line only, no graphical interface"
 
 [[examples]]
-pkg = "gimp"
+name = "gimp"
 desc = "GNU Image Manipulation Program"
 tags = "image,editor,gui,cli"
-out_desc = "Phần mềm chỉnh sửa ảnh mạnh mẽ với giao diện đồ họa, thay thế cho Photoshop"
+out_desc_overlay = "Phần mềm chỉnh sửa ảnh mạnh mẽ với giao diện đồ họa, thay thế cho Photoshop"
+out_note_overlay = ""
 out_note = ""
 
 [[examples]]
-pkg = "libfoo"
+name = "libfoo"
 desc = "Shared library for foo"
 tags = "dev"
-out_desc = "Thư viện dùng chung để các chương trình khác sử dụng khi chạy"
-out_note = "Thường được cài tự động làm phụ thuộc, không cần cài riêng"
+out_desc_overlay = "Thư viện dùng chung để các chương trình khác sử dụng khi chạy"
+out_note_overlay = "Thường được cài tự động làm phụ thuộc, không cần cài riêng"
+out_note = "Usually installed automatically as a dependency; rarely needed standalone"
 
 [[examples]]
-pkg = "libfoo-devel"
+name = "libfoo-devel"
 desc = "Development files for libfoo"
 tags = "dev,devel"
-out_desc = "Tệp phát triển (header, thư viện) của libfoo"
-out_note = "Chỉ cần khi biên dịch phần mềm, người dùng thường không cần cài"
+out_desc_overlay = "Tệp phát triển (header, thư viện) của libfoo"
+out_note_overlay = "Chỉ cần khi biên dịch phần mềm, người dùng thường không cần cài"
+out_note = "Only needed when compiling software; regular users rarely need it"
 
 [[examples]]
-pkg = "libfoo-dbg"
+name = "libfoo-dbg"
 desc = "Debug symbols for libfoo"
 tags = "dev"
-out_desc = "Tệp gỡ lỗi (debug symbols) của libfoo"
-out_note = "Chỉ cần khi gỡ lỗi chương trình, người dùng thường không cần cài"
+out_desc_overlay = "Tệp gỡ lỗi (debug symbols) của libfoo"
+out_note_overlay = "Chỉ cần khi gỡ lỗi chương trình, người dùng thường không cần cài"
+out_note = "Only needed for debugging programs; regular users rarely need it"
 
-# Chỉ dùng ở Pha A (allow_search=True): dạy model nhận diện src_desc mơ hồ/chơi chữ.
-# out_desc là bản nháp an toàn (dùng làm fallback nếu SearXNG không ra kết quả).
+# Phase A only (allow_search=True): detect vague/playful descriptions.
 [[search_examples]]
-pkg = "bat"
+name = "bat"
 desc = "Cat clone with wings"
 tags = "text,cli,viewer,dev"
-out_desc = "Công cụ dòng lệnh thay thế lệnh cat"
+out_desc_overlay = "Công cụ dòng lệnh thay thế lệnh cat"
+out_note_overlay = ""
 out_note = ""
 out_search_query = "bat cat clone linux cli"
+
 [[search_examples]]
-pkg = "mtr"
+name = "mtr"
 desc = "My traceroute"
-tags = "net,cli, monitor"
-out_desc = "Kểm tra đường truyền"
+tags = "net,cli,monitor"
+out_desc_overlay = "Công cụ dòng lệnh kiểm tra đường truyền mạng"
+out_note_overlay = ""
 out_note = ""
 out_search_query = "mtr my traceroute linux network monitor"
-# Chỉ dùng ở Pha B (khi batch có search_context): dạy model chắt lọc snippet ngắn gọn.
+
+# Phase B only (when batch has search_context): distill snippets into concise output.
 [[search_context_examples]]
-pkg = "bat"
+name = "bat"
 desc = "Cat clone with wings"
 tags = "text,cli,viewer,dev"
 search_context = [
   "bat is a cat clone with syntax highlighting and Git integration."
 ]
-out_desc = "Công cụ dòng lệnh thay thế Cat, chỉ dùng đọc nội dung file, có tô màu cú pháp được tô màu và tích hợp Git"
-out_note = "Hợp với lập trình viên hoặc người hay đọc mã nguồn trên terminal"
+out_desc_overlay = "Công cụ dòng lệnh thay thế cat để đọc nội dung file, có tô màu cú pháp và tích hợp Git"
+out_note_overlay = "Hợp với lập trình viên hoặc người hay đọc mã nguồn trên terminal"
+out_note = "Useful for developers reading source code in the terminal"
 
 [[search_context_examples]]
-pkg = "mtr"
-desc = "Combine the functionality of  traceroute and ping into one tool"
-tags = "net,cli, monitor"
-out_desc = "Công cụ dòng lệnh kiểm tra đường truyền internet và ping"
+name = "mtr"
+desc = "Combine the functionality of traceroute and ping into one tool"
+tags = "net,cli,monitor"
+out_desc_overlay = "Công cụ dòng lệnh kiểm tra đường truyền internet và ping"
+out_note_overlay = ""
 out_note = ""

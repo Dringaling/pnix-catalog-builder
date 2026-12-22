@@ -107,7 +107,7 @@ def map_results_by_pkg(items: list[dict], raw_results: object) -> dict[str, dict
     for row in raw_results:
         if not isinstance(row, dict):
             continue
-        key = normalize_pkg(row.get("pkg"))
+        key = normalize_pkg(row.get("name") or row.get("pkg"))
         if not key:
             continue
         by_exact[key] = row
@@ -549,7 +549,7 @@ def run_phase_a(
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
             future_map = {}
             for idx, (scope, batch) in enumerate(batches, 1):
-                payload = [{"pkg": r["name"], "desc": r["src_desc"], "tags": r["tags"]} for r in batch]
+                payload = [{"name": r["name"], "desc": r["src_desc"], "note": r["src_note"], "tags": r["tags"]} for r in batch]
                 fut = pool.submit(
                     call_llm_batch, ctx, phase_label, scope, batch, payload,
                     allow_search, idx, total_batches,
@@ -736,7 +736,7 @@ def run_phase_b(
             for idx, (scope, batch) in enumerate(batches, 1):
                 payload: list[dict] = []
                 for r in batch:
-                    item = {"pkg": r["name"], "desc": r["src_desc"], "tags": r["tags"]}
+                    item = {"name": r["name"], "desc": r["src_desc"], "note": r["src_note"], "tags": r["tags"]}
                     snippets = safe_load_snippets(r["snippets_json"])
                     if snippets:
                         item["search_context"] = snippets
@@ -976,7 +976,7 @@ def main() -> None:
     args = ap.parse_args()
 
     paths = resolve_overlay_paths(args.distro, args.lang)
-    cfg = prompt.load_lang_config(paths.config_toml, args.lang)
+    cfg = prompt.load_lang_config(paths.config_toml, args.lang, taxonomy_path=paths.config_toml.parent.parent / "taxonomy.toml")
     catalogs = args.catalog or [f"{args.distro}-official", f"{args.distro}-community"]
 
     if not args.no_sync_input:

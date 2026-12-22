@@ -264,7 +264,10 @@ def _format_tag_shot(shot: dict, include_search: bool, include_context: bool) ->
         "name": shot.get("name") or shot.get("pkg", ""),
         "repo_id": shot.get("repo_id", "void"),
         "desc": shot.get("desc", ""),
+        "note": shot.get("note", ""),
     }
+    if shot.get("tags"):
+        inp["seed_tags"] = [t.strip() for t in str(shot["tags"]).split(",") if t.strip()]
     if shot.get("cached_search"):
         inp["cached_search"] = shot["cached_search"]
     if include_context and shot.get("search_context"):
@@ -486,7 +489,7 @@ def main() -> None:
             if not args.only_search:
                 for scope in scopes:
                     sql = """
-                        SELECT pkg, repo_id, short_desc, homepage, build_style, tags
+                        SELECT pkg, repo_id, short_desc, note, homepage, build_style, tags
                         FROM packages
                         WHERE route = ? AND ai_status = 'pending'
                         ORDER BY is_subpkg ASC, depends_ref_count DESC, pkg ASC, repo_id ASC
@@ -509,6 +512,7 @@ def main() -> None:
                                 "name": r["pkg"],
                                 "repo_id": r["repo_id"],
                                 "desc": r["short_desc"],
+                                "note": r["note"],
                             }
                             if scope == "auto" and r["tags"]:
                                 item["seed_tags"] = [t for t in r["tags"].split(",") if t]
@@ -560,7 +564,7 @@ def main() -> None:
                 for scope in scopes:
                     rows_b = conn.execute(
                         """
-                        SELECT p.pkg, p.repo_id, p.short_desc, p.tags, sq.query
+                        SELECT p.pkg, p.repo_id, p.short_desc, p.note, p.tags, sq.query
                         FROM packages p
                         LEFT JOIN search_queue sq ON sq.name = p.pkg AND sq.repo_id = p.repo_id
                         WHERE p.route = ? AND p.ai_status = 'need_search'
@@ -588,6 +592,7 @@ def main() -> None:
                             "name": r["pkg"],
                             "repo_id": r["repo_id"],
                             "desc": r["short_desc"],
+                            "note": r["note"],
                             "search_context": raw_snip,
                         }
                         if scope == "auto" and r["tags"]:
@@ -613,7 +618,7 @@ def main() -> None:
                             build_user_text(prompt_cfg, shots, payload, _format_tag_shot, allow_search=False),
                             sc,
                             timeout,
-                            reasoning_effort,
+                            lm_cfg.phase_b_reasoning_effort,
                         ),
                         on_batch=lambda idx, total, payload, raw, dt: print(
                             f"  [PhaseB-{scope} {idx}/{total}] ({len(payload)} pkgs, {dt:.1f}s): "

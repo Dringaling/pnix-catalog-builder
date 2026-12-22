@@ -342,7 +342,7 @@ def call_llm_batch(
             prompt.build_user_text(cfg, shots, payload,allow_search),
             prompt.build_schema(allow_search),
             ctx["timeout"],
-            ctx["reasoning"],
+            ctx["reasoning"] if allow_search else ctx.get("reasoning_b", ctx["reasoning"]),
         )
         raw_results = data.get("results", []) if isinstance(data, dict) else []
         mapped = map_results_by_pkg(payload, raw_results)
@@ -918,6 +918,7 @@ def run_llm(args, cfg, conn, paths, override, src_by_name) -> None:
         "model": active,
         "timeout": float(os.environ.get("LMSTUDIO_TIMEOUT", "180")),
         "reasoning": os.environ.get("LMSTUDIO_REASONING_EFFORT", "").strip(),
+        "reasoning_b": os.environ.get("LMSTUDIO_PHASE_B_REASONING_EFFORT", "").strip(),
         "search": allow_search,
         "active_lock": threading.Lock(),
         "active_batches": 0,

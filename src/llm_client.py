@@ -15,6 +15,8 @@ class LMStudioConfig:
     model: str
     api_key: str
     reasoning_effort: str
+    phase_b_reasoning_effort: str
+    resolve_reasoning_effort: str
     autoload: bool
     context_length: int
     concurrency: int
@@ -35,11 +37,16 @@ def load_lmstudio_config(
     eff_batch = batch_size if batch_size > 0 else int(os.environ.get("LMSTUDIO_BATCH_SIZE", "8"))
     eff_conc = concurrency if concurrency > 0 else int(os.environ.get("LMSTUDIO_CONCURRENCY", "2"))
     eff_timeout = timeout if timeout > 0 else float(os.environ.get("LMSTUDIO_TIMEOUT", "180"))
+    base_reasoning = os.environ.get("LMSTUDIO_REASONING_EFFORT", "").strip()
+    phase_b_reasoning = os.environ.get("LMSTUDIO_PHASE_B_REASONING_EFFORT", "").strip()
+    resolve_reasoning = os.environ.get("LMSTUDIO_RESOLVE_REASONING_EFFORT", "").strip()
     return LMStudioConfig(
         base_url=os.environ.get("LMSTUDIO_URL", "").rstrip("/"),
         model=os.environ.get("LMSTUDIO_MODEL", ""),
         api_key=os.environ.get("LMSTUDIO_API_KEY", ""),
-        reasoning_effort=os.environ.get("LMSTUDIO_REASONING_EFFORT", "").strip(),
+        reasoning_effort=base_reasoning,
+        phase_b_reasoning_effort=phase_b_reasoning,
+        resolve_reasoning_effort=resolve_reasoning,
         autoload=os.environ.get("LMSTUDIO_AUTOLOAD", "0") == "1",
         context_length=int(os.environ.get("LMSTUDIO_CONTEXT_LENGTH", "8192")),
         concurrency=max(1, eff_conc),

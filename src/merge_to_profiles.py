@@ -288,6 +288,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=0, help="Override LMSTUDIO_BATCH_SIZE from provider.env")
     parser.add_argument("--concurrency", type=int, default=0, help="Override LMSTUDIO_CONCURRENCY from provider.env")
     parser.add_argument("--dry-run", action="store_true", help="Chỉ phân tích & in báo cáo, không ghi file đích")
+    parser.add_argument("--excluded-existed", action="store_true", help="Bỏ qua mọi cột đã có dữ liệu (chỉ điền ô trống và thêm dòng mới)")
     parser.add_argument("--no-ai", action="store_true", help="Không gọi AI (giữ nguyên desc của pnix-profiles khi xung đột)")
     return parser.parse_args()
 
@@ -362,7 +363,7 @@ def main() -> int:
             if not drec.desc and srec.desc:
                 new_desc = srec.desc
                 meta_changed = True
-            elif drec.desc and srec.desc:
+            elif drec.desc and srec.desc and not args.excluded_existed:
                 desc_conflicts.append((key, drec, srec))
 
         if tags_changed:

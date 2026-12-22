@@ -147,7 +147,7 @@ def resolve_conflicts_batched(
             sp, up = build_decision_prompts(prompt_cfg, payload)
             return chat_json(
                 client, lm_cfg.base_url, active_model, sp, up, schema, lm_cfg.timeout,
-                reasoning_effort=lm_cfg.reasoning_effort,
+                reasoning_effort=lm_cfg.resolve_reasoning_effort,
             )
 
         def on_batch(idx: int, total: int, chunk: list[dict], raw: dict, dt: float) -> None:
